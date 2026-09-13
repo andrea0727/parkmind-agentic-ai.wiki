@@ -1,59 +1,67 @@
-# ParkMind v3
-## Arquitectura propuesta para el Capstone AI Agentic Frameworks
+# ParkMind — Architecture Proposal v1
 
-**Caso de uso:** AI Concierge para planificación y replanificación de un día en un parque temático
+> **Status:** Frozen / superseded by [Architecture v2](Architecture-v2).
+> **Do not edit this page.** It is preserved as the historical record of the first
+> complete architecture proposal, before team review. All subsequent changes live in v2.
+>
+> Originally circulated internally as *"ParkMind v3 — Propuesta de arquitectura"*.
+> The "v3" label referred to the third draft of that single document; in this wiki it is
+> the **first** versioned architecture baseline.
+
+**Use case:** AI Concierge for planning and replanning a day at a theme park
+**Course:** Capstone — AI Agentic Frameworks
 
 ---
 
 # 1. Executive Summary
 
-ParkMind será un **AI decision-support concierge** capaz de:
+ParkMind will be an **AI decision-support concierge** capable of:
 
-1. Entender las preferencias y restricciones de un grupo.
-2. Consultar información del parque mediante tools/MCP.
-3. Construir un itinerario inicial.
-4. Validar que el itinerario sea ejecutable.
-5. Explicar por qué se tomó cada decisión.
-6. Pedir aprobación al huésped antes de activar el plan.
-7. Monitorear cambios durante el día.
-8. Detectar eventos relevantes.
-9. Replanificar cuando sea necesario.
-10. Presentar el nuevo plan y solicitar nuevamente aprobación.
+1. Understanding a group's preferences and constraints.
+2. Querying park information through tools/MCP.
+3. Building an initial itinerary.
+4. Validating that the itinerary is executable.
+5. Explaining why each decision was made.
+6. Asking the guest for approval before activating the plan.
+7. Monitoring changes throughout the day.
+8. Detecting relevant events.
+9. Replanning when necessary.
+10. Presenting the new plan and requesting approval again.
 
-La idea fundamental de la arquitectura es:
+The fundamental idea of the architecture is:
 
 > **The agent orchestrates. The planning engine decides.**
 
-El LLM interpreta intención, coordina capacidades, interpreta eventos y explica resultados. La optimización, las restricciones y la replanificación se ejecutan mediante código determinista.
+The LLM interprets intent, coordinates capabilities, interprets events and explains results. Optimization, constraints and replanning are executed by deterministic code.
 
-La propuesta contiene decisiones clave de arquitecturea como: núcleo de dominio independiente, constraint gate, human-in-the-loop mediante `interrupt/resume`, provenance, degradación ante fallos y evaluación mediante simulación. Estas decisiones no se vuelven a tratar como alternativas abiertas.
+The proposal contains key architectural decisions such as: an independent domain core, a constraint gate, human-in-the-loop via `interrupt/resume`, provenance, graceful degradation on failure, and evaluation through simulation. These decisions are not treated as open alternatives again.
 
 ---
 
-# 2. Problema que resolvemos
+# 2. The problem we are solving
 
-El visitante tiene acceso a información fragmentada:
+The visitor has access to fragmented information:
 
-- tiempos de espera;
-- estado de las atracciones;
-- horarios;
+- wait times;
+- attraction status;
+- operating hours;
 - shows;
-- clima;
-- políticas;
-- características de las atracciones.
+- weather;
+- policies;
+- attraction characteristics.
 
-El problema no es encontrar estos datos individualmente, sino combinarlos en una secuencia ejecutable de decisiones.
+The problem is not finding these data points individually, but combining them into an executable sequence of decisions.
 
-Además, un plan creado por la mañana puede quedar obsoleto cuando:
+Furthermore, a plan created in the morning can become obsolete when:
 
-- una atracción cierra;
-- aumenta significativamente la espera;
-- empieza a llover;
-- el grupo se retrasa;
-- cambia una restricción;
-- el usuario cambia sus prioridades.
+- an attraction closes;
+- a wait time increases significantly;
+- it starts raining;
+- the group falls behind;
+- a constraint changes;
+- the user changes their priorities.
 
-La presentación del proyecto identifica precisamente esta necesidad: ParkMind debe generar el plan inicial y mantenerlo vigente durante la experiencia.
+The project presentation identifies precisely this need: ParkMind must generate the initial plan and keep it valid throughout the experience.
 
 ---
 
@@ -61,47 +69,47 @@ La presentación del proyecto identifica precisamente esta necesidad: ParkMind d
 
 > **Help each guest plan their perfect park day and keep that plan up to date in real time, with the guest's approval for every change.**
 
-Esto se traduce en cinco principios de producto:
+This translates into five product principles:
 
-### Personalización
+### Personalization
 
-El plan utiliza las preferencias reales del grupo y no un itinerario genérico.
+The plan uses the group's real preferences, not a generic itinerary.
 
-### Confiabilidad
+### Reliability
 
-El plan debe poder ejecutarse de acuerdo con las restricciones conocidas.
+The plan must be executable according to known constraints.
 
-### Adaptabilidad
+### Adaptability
 
-El sistema debe reaccionar ante cambios significativos del entorno.
+The system must react to significant changes in the environment.
 
-### Transparencia
+### Transparency
 
-El usuario debe poder entender qué datos y criterios llevaron a una recomendación.
+The user must be able to understand which data and criteria led to a recommendation.
 
-### Control humano
+### Human control
 
-Una modificación del plan no se aplica automáticamente.
+A modification of the plan is not applied automatically.
 
-La presentación del capstone establece estos objetivos de personalización, confiabilidad, aprobación del usuario y actualización dinámica.
+The capstone presentation establishes these goals of personalization, reliability, user approval and dynamic updating.
 
 ---
 
-# 4. Decisión arquitectónica central
+# 4. Central architectural decision
 
-> **El LLM maneja lenguaje y razonamiento; las decisiones de planificación pertenecen al código determinista.**
+> **The LLM handles language and reasoning; planning decisions belong to deterministic code.**
 
-La razón es simple.
+The reason is simple.
 
-Un LLM puede interpretar correctamente:
+An LLM can correctly interpret:
 
 > "The kids don't like intense rides."
 
-pero no debería decidir por sí mismo:
+but it should not decide on its own:
 
 > "Therefore, schedule Pirates at 11:20."
 
-La segunda decisión depende de múltiples variables:
+That second decision depends on multiple variables:
 
 ```text
 user preferences
@@ -121,7 +129,7 @@ remaining time
 other constraints
 ```
 
-Por eso la arquitectura mantiene esta separación:
+This is why the architecture maintains this separation:
 
 ```text
 USER
@@ -143,18 +151,18 @@ replanning
 VALIDATED PLAN
 ```
 
-Se propone así para proporcionar reproducibilidad, testabilidad y control sobre las decisiones.
+It is proposed this way to provide reproducibility, testability and control over decisions.
 
 ---
 
-# 5. Arquitectura general
+# 5. Overall architecture
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
 │                        EXPERIENCE                            │
-│                 Streamlit / Web Mobile                      │
+│                 Streamlit / Web Mobile                       │
 │                                                              │
-│  Chat · Timeline · Proposal Card · Approval · Why this?     │
+│  Chat · Timeline · Proposal Card · Approval · Why this?      │
 └───────────────────────────────┬──────────────────────────────┘
                                 │
                                 ▼
@@ -166,7 +174,7 @@ Se propone así para proporcionar reproducibilidad, testabilidad y control sobre
 │  ├── preference elicitation                                  │
 │  ├── capability orchestration                                │
 │  ├── event interpretation                                    │
-│  └── explanation                                              │
+│  └── explanation                                             │
 │                                                              │
 │  Replanning workflow                                         │
 │  └── event-driven replanning                                 │
@@ -179,12 +187,12 @@ Se propone así para proporcionar reproducibilidad, testabilidad y control sobre
       ┌──────────────┐  ┌──────────────┐  ┌──────────────┐
       │   Data MCP   │  │ Knowledge MCP│  │ Planner MCP  │
       └──────┬───────┘  └──────┬───────┘  └──────┬───────┘
-             │                  │                 │
-             └──────────────────┼─────────────────┘
-                                ▼
+             │                 │                 │
+             └─────────────────┼─────────────────┘
+                               ▼
 ┌──────────────────────────────────────────────────────────────┐
 │                    DETERMINISTIC CORE                        │
-│                      parkmind_core                            │
+│                      parkmind_core                           │
 │                                                              │
 │ ParkGraph · PreferenceScorer · ForecastService               │
 │ Optimizer · ConstraintChecker · Replanner · PlanDiff         │
@@ -213,13 +221,13 @@ Se propone así para proporcionar reproducibilidad, testabilidad y control sobre
 
 ---
 
-# 6. ¿Por qué no seis agentes especializados?
+# 6. Why not six specialized agents?
 
-La presentación inicial mostraba agentes especializados en clima, waits, shows, restaurantes, grupo y perfil.
+The initial presentation showed agents specialized in weather, waits, shows, restaurants, group and profile.
 
-Se sigue conservando esa **especialización funcional**, pero no se necesita convertir cada capacidad en un LLM independiente.
+We still preserve that **functional specialization**, but there is no need to turn every capability into an independent LLM.
 
-Por ejemplo:
+For example:
 
 ```text
                     Concierge Agent
@@ -233,56 +241,56 @@ Por ejemplo:
           shows         accessibility   replan
 ```
 
-Hay una diferencia importante entre:
+There is an important difference between:
 
 > **specialized capability**
 
-y:
+and:
 
 > **specialized LLM agent**
 
-No toda capacidad necesita su propio agente.
+Not every capability needs its own agent.
 
-Para un capstone project, tener seis agentes independientes añadiría:
+For a capstone project, having six independent agents would add:
 
-- más prompts;
-- más estados;
-- más llamadas;
-- más latencia;
-- más puntos de fallo;
-- más dificultad de evaluación.
+- more prompts;
+- more state;
+- more calls;
+- more latency;
+- more points of failure;
+- more difficulty in evaluation.
 
-La arquitectura busca demostrar **agentic orchestration**, no maximizar artificialmente el número de agentes.
+The architecture aims to demonstrate **agentic orchestration**, not to artificially maximize the number of agents.
 
 ---
 
 # 7. Agent 1 — Concierge Agent
 
-## Responsabilidad
+## Responsibility
 
-Es el punto principal de interacción con el huésped.
+It is the main point of interaction with the guest.
 
-Hace cuatro cosas:
+It does four things:
 
 ### 1. Understand
 
-Convierte lenguaje natural en restricciones estructuradas.
+Converts natural language into structured constraints.
 
 ### 2. Orchestrate
 
-Decide qué capacidades necesita consultar.
+Decides which capabilities it needs to query.
 
 ### 3. Interact
 
-Mantiene el flujo con el usuario y gestiona aprobación.
+Maintains the flow with the user and manages approval.
 
 ### 4. Explain
 
-Convierte el resultado estructurado del planner en una explicación comprensible.
+Turns the planner's structured output into an understandable explanation.
 
 ---
 
-## Ejemplo
+## Example
 
 ### User
 
@@ -295,9 +303,9 @@ We want lunch around 1 PM.
 
 ### Agent
 
-No responde directamente con una atracción.
+It does not answer directly with an attraction.
 
-Produce:
+It produces:
 
 ```json
 {
@@ -316,15 +324,15 @@ Produce:
 }
 ```
 
-Después solicita contexto.
+It then requests context.
 
 ---
 
 # 8. Agent 2 — Context & Policy Analyst
 
-Esta responsabilidad cubre la interpretación del contexto externo.
+This responsibility covers the interpretation of external context.
 
-Puede utilizar:
+It can use:
 
 ```text
 Data MCP
@@ -332,9 +340,9 @@ Data MCP
 Knowledge MCP
 ```
 
-La función principal es **convertir información dispersa en contexto útil para el planner**.
+Its main function is to **turn scattered information into context that is useful to the planner**.
 
-Por ejemplo:
+For example:
 
 ```text
 get_live_waits(TRON)
@@ -343,7 +351,7 @@ search_policies("TRON height restrictions")
 get_weather(...)
 ```
 
-Puede producir:
+It can produce:
 
 ```json
 {
@@ -355,25 +363,25 @@ Puede producir:
 }
 ```
 
-### Decisión importante
+### Important decision
 
-Este componente **no decide el itinerario**.
+This component **does not decide the itinerary**.
 
-Su salida alimenta al planning engine.
+Its output feeds the planning engine.
 
 ---
 
 # 9. Agent 3 — Replanning Agent / Workflow
 
-El sistema entra en este flujo cuando existe un evento significativo.
+The system enters this flow when a significant event exists.
 
-Ejemplo:
+Example:
 
 ```text
 TRON DOWN
 ```
 
-El replanning workflow recibe:
+The replanning workflow receives:
 
 ```text
 approved_plan
@@ -385,9 +393,9 @@ remaining_constraints
 current_context
 ```
 
-y solicita una nueva solución al planner.
+and requests a new solution from the planner.
 
-La secuencia es:
+The sequence is:
 
 ```text
 Event
@@ -405,9 +413,9 @@ Explanation
 Human Approval
 ```
 
-### Ejemplo
+### Example
 
-Plan actual:
+Current plan:
 
 ```text
 10:05 Space Mountain
@@ -417,13 +425,13 @@ Plan actual:
 14:30 Haunted Mansion
 ```
 
-Evento:
+Event:
 
 ```text
 TRON → DOWN
 ```
 
-Propuesta:
+Proposal:
 
 ```text
 TRON is temporarily unavailable.
@@ -435,13 +443,13 @@ it becomes available again.
 Your lunch window remains unchanged.
 ```
 
-El usuario decide.
+The user decides.
 
 ---
 
 # 10. Deterministic Planning Engine
 
-`parkmind_core` permanece aislado de:
+`parkmind_core` remains isolated from:
 
 ```text
 LangGraph
@@ -451,7 +459,7 @@ Qdrant
 LLM
 ```
 
-Esto permite ejecutar exactamente la misma lógica desde:
+This allows exactly the same logic to be executed from:
 
 ```text
 Agent
@@ -460,9 +468,9 @@ Simulator
 Unit tests
 ```
 
-Se propone esta arquitectura hexagonal porque permite reutilizar el mismo dominio independientemente del transporte o framework.
+This hexagonal architecture is proposed because it allows the same domain to be reused regardless of transport or framework.
 
-El núcleo contiene:
+The core contains:
 
 ```text
 ParkGraph
@@ -478,9 +486,9 @@ PlanDiff
 
 # 11. ParkGraph
 
-`ParkGraph` representa el espacio de planificación.
+`ParkGraph` represents the planning space.
 
-Mantiene:
+It maintains:
 
 ```text
 attractions
@@ -490,7 +498,7 @@ opening hours
 walking edges
 ```
 
-Permite operaciones como:
+It enables operations such as:
 
 ```python
 walk_minutes(a, b)
@@ -498,7 +506,7 @@ open_at(a, t)
 showtimes(show)
 ```
 
-### Ejemplo
+### Example
 
 ```text
 Space Mountain
@@ -512,15 +520,15 @@ Tomorrowland
 Pirates
 ```
 
-El planner utiliza este grafo para evitar crear un itinerario que sea matemáticamente correcto pero físicamente imposible.
+The planner uses this graph to avoid creating an itinerary that is mathematically correct but physically impossible.
 
 ---
 
 # 12. Preference Scorer
 
-Convierte preferencias humanas en utilidad.
+Converts human preferences into utility.
 
-Ejemplo:
+Example:
 
 ```text
 TRON            +10
@@ -530,7 +538,7 @@ Haunted Mansion  +6
 Character Meet   +2
 ```
 
-Y aplica penalizaciones:
+And applies penalties:
 
 ```text
 Very intense ride     -5
@@ -539,7 +547,7 @@ Long walking          -3
 High uncertainty      -2
 ```
 
-Conceptualmente:
+Conceptually:
 
 ```text
 utility =
@@ -550,19 +558,19 @@ preference
 - change_penalty
 ```
 
-El LLM puede identificar:
+The LLM can identify:
 
 > "The kids don't like intense rides."
 
-pero el `PreferenceScorer` transforma esa preferencia en una función cuantificable.
+but the `PreferenceScorer` transforms that preference into a quantifiable function.
 
 ---
 
 # 13. Forecast Service
 
-El forecasting se mantiene como una **capa intercambiable**.
+Forecasting is kept as an **interchangeable layer**.
 
-El objetivo es no acoplar el planner a una única estrategia.
+The goal is not to couple the planner to a single strategy.
 
 ```text
 ForecastService
@@ -576,7 +584,6 @@ CompositeForecastStrategy
       │
       └── Residual ML
 ```
-
 
 ### MVP
 
@@ -592,13 +599,13 @@ Historical fallback
 Residual ML Model
 ```
 
-El proyecto no debe depender del ML forecasting para demostrar el producto.
+The project must not depend on ML forecasting to demonstrate the product.
 
 ---
 
 # 14. Optimizer
 
-El optimizer responde una pregunta puramente computacional:
+The optimizer answers a purely computational question:
 
 > Given the constraints and current context, what itinerary maximizes the objective?
 
@@ -614,7 +621,7 @@ Stretch:
 CP-SAT
 ```
 
-El objetivo puede expresarse como:
+The objective can be expressed as:
 
 ```text
 maximize:
@@ -626,14 +633,13 @@ maximize:
 − λc · plan_changes
 ```
 
-El último término solamente se activa en replanning.
+The last term is only activated during replanning.
 
 ---
 
 # 15. Constraint Gate
 
-Este es el **control de seguridad funcional del sistema**.
-
+This is the **functional safety control of the system**.
 
 ```text
 Candidate Plan
@@ -648,7 +654,7 @@ PASS       FAIL
 Proposal   Re-solve
 ```
 
-El checker valida las ocho reglas:
+The checker validates the eight rules:
 
 ```text
 1. Park opening hours
@@ -660,28 +666,29 @@ El checker valida las ocho reglas:
 7. Lunch window
 8. Departure time
 ```
-NOTA: **SE PUEDEN QUITAR O AÑADIR MÁS REGLAN SI ASÍ LO DESEAN**
+
+NOTE: **RULES MAY BE REMOVED OR ADDED IF THE TEAM SO DECIDES**
 
 ---
 
-# 16. ¿Qué sucede cuando el checker falla?
+# 16. What happens when the checker fails?
 
-Supongamos:
+Suppose:
 
 ```text
 Candidate Plan
 ```
 
-contiene:
+contains:
 
 ```text
 12:55 Lunch
 13:00 Show
 ```
 
-pero la regla exige llegar cinco minutos antes.
+but the rule requires arriving five minutes early.
 
-El checker devuelve:
+The checker returns:
 
 ```json
 {
@@ -696,9 +703,9 @@ El checker devuelve:
 }
 ```
 
-El agente no decide cómo corregirlo.
+The agent does not decide how to correct it.
 
-El planner vuelve a resolver:
+The planner solves again:
 
 ```text
 Candidate
@@ -712,13 +719,13 @@ New Candidate
 ConstraintChecker
 ```
 
-Esto evita usar al LLM como mecanismo de validación.
+This avoids using the LLM as a validation mechanism.
 
 ---
 
 # 17. Proposal Layer
 
-Una vez que existe un plan válido, construimos una propuesta:
+Once a valid plan exists, we build a proposal:
 
 ```text
 Validated Plan
@@ -732,7 +739,7 @@ Explanation
 Proposal
 ```
 
-Ejemplo:
+Example:
 
 ```text
 Your next stop:
@@ -751,17 +758,17 @@ a 25-minute wait, and fits before your next fixed event.
 
 # 18. Human-in-the-loop
 
-Esto está directamente alineado con el product goal.
+This is directly aligned with the product goal.
 
-LangGraph utiliza:
+LangGraph uses:
 
 ```text
 interrupt()
 ```
 
-para pausar el workflow.
+to pause the workflow.
 
-Estado:
+State:
 
 ```text
 candidate_plan
@@ -769,7 +776,7 @@ proposal
 approval = pending
 ```
 
-El usuario selecciona:
+The user selects:
 
 ```text
 APPROVE
@@ -811,7 +818,7 @@ reason
 replanning / preference update
 ```
 
-No existe una ruta:
+There is no path such as:
 
 ```text
 LLM
@@ -823,9 +830,9 @@ change production plan directly
 
 # 19. Event Monitor
 
-El monitor funciona independientemente del agente.
+The monitor runs independently of the agent.
 
-Cada cierto intervalo:
+At a given interval:
 
 ```text
 snapshots
@@ -833,7 +840,7 @@ snapshots
 Event Detector
 ```
 
-Busca eventos como:
+It looks for events such as:
 
 ```text
 ATTRACTION_DOWN
@@ -842,17 +849,17 @@ RAIN_INCOMING
 BEHIND_SCHEDULE
 ```
 
-El monitor **no despierta al LLM por cada snapshot**.
+The monitor **does not wake the LLM for every snapshot**.
 
-Primero aplica reglas.
+It applies rules first.
 
 ---
 
 # 20. Event Severity and Actionability
 
-No todo cambio merece una replanificación.
+Not every change deserves a replan.
 
-Cada evento puede tener:
+Each event can carry:
 
 ```text
 type
@@ -861,7 +868,7 @@ confidence
 requires_replan
 ```
 
-Ejemplo:
+Example:
 
 ```json
 {
@@ -874,7 +881,7 @@ Ejemplo:
 }
 ```
 
-Otro ejemplo:
+Another example:
 
 ```json
 {
@@ -885,13 +892,13 @@ Otro ejemplo:
 }
 ```
 
-Así el sistema evita generar una nueva propuesta cada pocos minutos.
+This way the system avoids generating a new proposal every few minutes.
 
 ---
 
 # 21. Event-driven Agentic Loop
 
-La arquitectura completa queda:
+The complete architecture becomes:
 
 ```text
                  ┌─────────────┐
@@ -912,10 +919,10 @@ La arquitectura completa queda:
                  └──────┬──────┘
                         │
                         ▼
-                 ┌─────────────┐
-                 │     PLAN    │
+                 ┌──────────────┐
+                 │     PLAN     │
                  │ deterministic│
-                 └──────┬──────┘
+                 └──────┬───────┘
                         │
                         ▼
                  ┌─────────────┐
@@ -943,21 +950,21 @@ La arquitectura completa queda:
                         └──────► PERCEIVE
 ```
 
-Este loop es el verdadero comportamiento agentic que queremos demostrar.
+This loop is the real agentic behavior we want to demonstrate.
 
 ---
 
 # 22. MCP Architecture
 
-MCP representa la frontera de capacidades reutilizables.
+MCP represents the boundary of reusable capabilities.
 
-La decisión es:
+The decision is:
 
-> utilizar MCP para capacidades de dominio con dependencias propias o que queremos poder demostrar/reutilizar independientemente del agente.
+> use MCP for domain capabilities that have their own dependencies or that we want to be able to demonstrate/reuse independently of the agent.
 
-Por el contrario, las operaciones que solamente manipulan el estado del grafo permanecen como tools in-process.
+Conversely, operations that only manipulate graph state remain as in-process tools.
 
-La decisión original establece precisamente esta distinción.
+The original decision establishes precisely this distinction.
 
 ## MCP
 
@@ -981,13 +988,13 @@ summarize_context
 
 # 23. MCP Deployment Strategy
 
-Para reducir complejidad, la implementación inicial puede tener:
+To reduce complexity, the initial implementation can have:
 
 ```text
 parkmind-mcp
 ```
 
-con namespaces:
+with namespaces:
 
 ```text
 data.*
@@ -995,7 +1002,7 @@ knowledge.*
 planner.*
 ```
 
-Si queremos separación física, estos namespaces pueden evolucionar posteriormente hacia:
+If we want physical separation, these namespaces can later evolve into:
 
 ```text
 mcp-data
@@ -1003,7 +1010,7 @@ mcp-knowledge
 mcp-planner
 ```
 
-Esta decisión es principalmente operacional; no cambia el contrato conceptual.
+This decision is mainly operational; it does not change the conceptual contract.
 
 ---
 
@@ -1011,7 +1018,7 @@ Esta decisión es principalmente operacional; no cambia el contrato conceptual.
 
 ### `get_live_waits`
 
-Entrada:
+Input:
 
 ```json
 {
@@ -1022,7 +1029,7 @@ Entrada:
 }
 ```
 
-Salida:
+Output:
 
 ```json
 {
@@ -1049,7 +1056,7 @@ Salida:
 
 ### `get_attraction_status`
 
-Devuelve:
+Returns:
 
 ```text
 OPERATING
@@ -1062,31 +1069,31 @@ REFURBISHMENT
 
 ### `get_schedule`
 
-Devuelve horarios de operación.
+Returns operating hours.
 
 ---
 
 ### `get_showtimes`
 
-Devuelve funciones reales.
+Returns actual showtimes.
 
 ---
 
 ### `get_weather`
 
-Devuelve información meteorológica relevante al intervalo de planificación.
+Returns weather information relevant to the planning interval.
 
 ---
 
 ### `get_walking_time`
 
-Devuelve tiempo estimado entre dos nodos.
+Returns the estimated time between two nodes.
 
 ---
 
 ### `get_attraction_info`
 
-Devuelve metadata de la atracción.
+Returns attraction metadata.
 
 ---
 
@@ -1094,7 +1101,7 @@ Devuelve metadata de la atracción.
 
 ### `search_policies`
 
-Útil para preguntas como:
+Useful for questions such as:
 
 ```text
 "Can this child ride Space Mountain?"
@@ -1104,7 +1111,7 @@ Devuelve metadata de la atracción.
 
 ### `find_similar_attractions`
 
-Útil cuando el usuario hace solicitudes semánticas:
+Useful when the user makes semantic requests:
 
 ```text
 "I want something similar to Pirates but less intense."
@@ -1114,7 +1121,7 @@ Devuelve metadata de la atracción.
 
 ### `recall_feedback`
 
-Puede existir para análisis o future learning, pero no debe modificar automáticamente el comportamiento del sistema en el MVP.
+May exist for analysis or future learning, but it must not automatically modify system behavior in the MVP.
 
 ---
 
@@ -1122,7 +1129,7 @@ Puede existir para análisis o future learning, pero no debe modificar automáti
 
 ## `build_plan`
 
-Responsabilidad:
+Responsibility:
 
 ```text
 constraints
@@ -1140,7 +1147,7 @@ candidate plan
 
 ## `check_plan`
 
-Responsabilidad:
+Responsibility:
 
 ```text
 candidate
@@ -1154,7 +1161,7 @@ CheckResult
 
 ## `replan`
 
-Responsabilidad:
+Responsibility:
 
 ```text
 current plan
@@ -1174,19 +1181,19 @@ diff
 
 ## `score_preferences`
 
-Permite inspeccionar cómo fueron traducidas las preferencias.
+Allows inspection of how preferences were translated.
 
 ---
 
 ## `forecast_waits`
 
-Expone la estrategia seleccionada de forecasting.
+Exposes the selected forecasting strategy.
 
 ---
 
 # 27. Common MCP Contract
 
-Todas las tools devolverán datos estructurados y provenance.
+All tools will return structured data and provenance.
 
 ```json
 {
@@ -1201,17 +1208,17 @@ Todas las tools devolverán datos estructurados y provenance.
 }
 ```
 
-Esto permite responder:
+This makes it possible to answer:
 
 > "Where did this number come from?"
 
-sin depender de la memoria del LLM.
+without depending on the LLM's memory.
 
 ---
 
 # 28. Domain Contracts
 
-Los contratos son una **decisión prioritaria de fundación** y deben congelarse antes de desarrollar los agentes.
+Contracts are a **foundational priority decision** and must be frozen before developing the agents.
 
 ## PartyConstraints
 
@@ -1291,7 +1298,7 @@ class Proposal(BaseModel):
 
 # 29. LangGraph State
 
-Se mantiene la decisión de separar:
+We keep the decision to separate:
 
 ```text
 current_plan
@@ -1300,7 +1307,7 @@ proposal
 approval
 ```
 
-para evitar que un plan todavía no aprobado sea considerado activo.
+to prevent a plan that has not yet been approved from being considered active.
 
 ```python
 class ParkMindState(TypedDict):
@@ -1593,9 +1600,9 @@ Would you like to apply this change?
 
 # 34. Explainability and Provenance
 
-La explicación se genera solamente después del plan.
+The explanation is generated only after the plan.
 
-El LLM recibe:
+The LLM receives:
 
 ```text
 validated plan
@@ -1607,9 +1614,9 @@ source data
 provenance
 ```
 
-No recibe libertad para inventar cifras.
+It is not given freedom to invent figures.
 
-Por ejemplo:
+For example:
 
 ```text
 Why Space Mountain?
@@ -1621,15 +1628,15 @@ Next event: 90 minutes
 Plan impact: lunch window preserved
 ```
 
-Cada número debe existir en la fuente correspondiente.
+Every number must exist in the corresponding source.
 
-Este enfoque materializa el principio de explicabilidad planteado en la presentación como elemento diferenciador del producto.
+This approach materializes the explainability principle stated in the presentation as a differentiating element of the product.
 
 ---
 
 # 35. Memory Architecture
 
-Debemos diferenciar:
+We must distinguish:
 
 ## Session state
 
@@ -1655,13 +1662,13 @@ accessibility
 semantic descriptions
 ```
 
-No se debe utilizar vector search como reemplazo del estado transaccional del huésped.
+Vector search must not be used as a replacement for the guest's transactional state.
 
 ---
 
 # 36. Observability
 
-Langfuse debe registrar:
+Langfuse must record:
 
 ```text
 graph run
@@ -1673,7 +1680,7 @@ graph run
   └── proposal
 ```
 
-Metadatos:
+Metadata:
 
 ```text
 thread_id
@@ -1701,11 +1708,11 @@ cost
 
 # 37. Failure Handling
 
-El sistema mantiene la filosofía ya establecida de:
+The system maintains the already established philosophy of:
 
 > **Degrade, don't fail.**
 
-Ejemplos:
+Examples:
 
 ### API unavailable
 
@@ -1741,7 +1748,7 @@ retrieval
 static rules / known metadata
 ```
 
-### LLM JSON invalid
+### Invalid LLM JSON
 
 ```text
 schema validation
@@ -1761,7 +1768,7 @@ idempotency key
 
 # 38. Evaluation
 
-El sistema será evaluado contra:
+The system will be evaluated against:
 
 ### Baseline 1
 
@@ -1838,7 +1845,7 @@ Failure recovery rate
 
 # 40. Simulator
 
-El simulador reproduce un día histórico:
+The simulator reproduces a historical day:
 
 ```text
 Historical snapshots
@@ -1852,27 +1859,27 @@ Trigger replan
 Measure outcome
 ```
 
-Debe utilizar:
+It must use:
 
 ```text
 parkmind_core
 ```
 
-directamente.
+directly.
 
-No debe depender del LLM para calcular métricas.
+It must not depend on the LLM to compute metrics.
 
-Así obtenemos resultados:
+This gives us results that are:
 
-- deterministas;
-- rápidos;
-- reproducibles.
+- deterministic;
+- fast;
+- reproducible.
 
 ---
 
 # 41. MVP Definition
 
-El MVP estará completo cuando el siguiente flujo funcione de extremo a extremo:
+The MVP will be complete when the following flow works end to end:
 
 ```text
 User
@@ -1908,87 +1915,87 @@ Human approval
 Updated plan
 ```
 
-Todo lo demás es secundario.
+Everything else is secondary.
 
 ---
 
-# 42. Backlog Prioritized
+# 42. Prioritized Backlog
 
-Estimaciones iniciales expresadas en **horas de desarrollo**, asumiendo familiaridad razonable con Python/LangGraph/MCP. Son estimaciones de planificación, no compromisos rígidos.
+Initial estimates expressed in **development hours**, assuming reasonable familiarity with Python/LangGraph/MCP. These are planning estimates, not rigid commitments.
 
 ## P0 — Critical / Required
 
-| ID | Item | Descripción | Est. | Dependencias |
+| ID | Item | Description | Est. | Dependencies |
 |---|---|---|---:|---|
-| P0-01 | Domain contracts | Definir y congelar `PartyConstraints`, `Plan`, `Stop`, `Event`, `Proposal`, `CheckResult`, `Provenance`. | 4 h | — |
-| P0-02 | LangGraph state | Implementar estado, checkpointing y estructura inicial del grafo. | 5 h | P0-01 |
-| P0-03 | Mock Data MCP | Crear tools simuladas para waits, status, schedules y weather. | 5 h | P0-01 |
-| P0-04 | ParkGraph | Modelo del parque, nodos, horarios y walking times. | 6 h | P0-01 |
-| P0-05 | PreferenceScorer | Convertir preferencias estructuradas en scores de utilidad. | 5 h | P0-01 |
-| P0-06 | Greedy Optimizer | Implementar planner inicial determinista. | 8 h | P0-04, P0-05 |
-| P0-07 | ConstraintChecker | Implementar las ocho reglas duras con tests. | 8 h | P0-01 |
-| P0-08 | Planner MCP | Exponer build/check/replan mediante MCP. | 5 h | P0-06, P0-07 |
-| P0-09 | Concierge Agent | Preference elicitation + coordinación básica de tools. | 8 h | P0-02, P0-03 |
-| P0-10 | Initial planning graph | Conectar conversación → tools → planner → checker → proposal. | 6 h | P0-08, P0-09 |
-| P0-11 | Human approval | Implementar interrupt/resume y approve/reject/edit. | 6 h | P0-10 |
-| P0-12 | PlanDiff | Detectar stops agregados, eliminados y movidos. | 4 h | P0-01 |
-| P0-13 | Event model | Definir eventos, severity y actionability. | 3 h | P0-01 |
-| P0-14 | Event detector | Detectar closures, wait spikes y otros eventos desde snapshots. | 6 h | P0-13 |
-| P0-15 | Replanner | Recalcular plan minimizando modificaciones. | 7 h | P0-06, P0-07, P0-12 |
-| P0-16 | Replanning graph | Evento → context → replan → check → proposal. | 6 h | P0-11, P0-14, P0-15 |
-| P0-17 | Basic UI | Chat, timeline, proposal y approval. | 8 h | P0-11 |
-| P0-18 | Vertical demo | Escenario reproducible initial planning + closure + replanning. | 5 h | P0-16, P0-17 |
-| P0-19 | Baseline simulator | Simular baseline popular-first y static planner. | 8 h | P0-06 |
-| P0-20 | Core evaluation | Métricas básicas y comparación de resultados. | 5 h | P0-19 |
+| P0-01 | Domain contracts | Define and freeze `PartyConstraints`, `Plan`, `Stop`, `Event`, `Proposal`, `CheckResult`, `Provenance`. | 4 h | — |
+| P0-02 | LangGraph state | Implement state, checkpointing and initial graph structure. | 5 h | P0-01 |
+| P0-03 | Mock Data MCP | Create mocked tools for waits, status, schedules and weather. | 5 h | P0-01 |
+| P0-04 | ParkGraph | Park model, nodes, operating hours and walking times. | 6 h | P0-01 |
+| P0-05 | PreferenceScorer | Convert structured preferences into utility scores. | 5 h | P0-01 |
+| P0-06 | Greedy Optimizer | Implement the initial deterministic planner. | 8 h | P0-04, P0-05 |
+| P0-07 | ConstraintChecker | Implement the eight hard rules with tests. | 8 h | P0-01 |
+| P0-08 | Planner MCP | Expose build/check/replan through MCP. | 5 h | P0-06, P0-07 |
+| P0-09 | Concierge Agent | Preference elicitation + basic tool coordination. | 8 h | P0-02, P0-03 |
+| P0-10 | Initial planning graph | Connect conversation → tools → planner → checker → proposal. | 6 h | P0-08, P0-09 |
+| P0-11 | Human approval | Implement interrupt/resume and approve/reject/edit. | 6 h | P0-10 |
+| P0-12 | PlanDiff | Detect added, removed and moved stops. | 4 h | P0-01 |
+| P0-13 | Event model | Define events, severity and actionability. | 3 h | P0-01 |
+| P0-14 | Event detector | Detect closures, wait spikes and other events from snapshots. | 6 h | P0-13 |
+| P0-15 | Replanner | Recompute the plan while minimizing modifications. | 7 h | P0-06, P0-07, P0-12 |
+| P0-16 | Replanning graph | Event → context → replan → check → proposal. | 6 h | P0-11, P0-14, P0-15 |
+| P0-17 | Basic UI | Chat, timeline, proposal and approval. | 8 h | P0-11 |
+| P0-18 | Vertical demo | Reproducible scenario: initial planning + closure + replanning. | 5 h | P0-16, P0-17 |
+| P0-19 | Baseline simulator | Simulate popular-first baseline and static planner. | 8 h | P0-06 |
+| P0-20 | Core evaluation | Basic metrics and comparison of results. | 5 h | P0-19 |
 
-**Estimación P0 total: ~115 h de trabajo agregado.**
+**Total P0 estimate: ~115 h of aggregate work.**
 
-Con tres integrantes, parte de estas tareas puede ejecutarse en paralelo.
+With three team members, part of these tasks can be executed in parallel.
 
 ---
 
 # 43. P1 — Important
 
-| ID | Item | Descripción | Est. | Dependencias |
+| ID | Item | Description | Est. | Dependencies |
 |---|---|---|---:|---|
-| P1-01 | ThemeParks adapter | Integrar datos reales de atracciones, horarios y waits. | 6 h | P0-03 |
-| P1-02 | Queue-Times adapter | Integrar waits live y attribution. | 5 h | P0-03 |
-| P1-03 | Open-Meteo adapter | Integrar weather real. | 3 h | P0-03 |
-| P1-04 | Postgres snapshots | Persistir snapshots, plans y eventos. | 8 h | P1-01 |
-| P1-05 | Knowledge MCP | Implementar tools de políticas y attraction knowledge. | 6 h | P0-01 |
-| P1-06 | Qdrant corpus | Cargar políticas y attraction profiles. | 6 h | P1-05 |
-| P1-07 | Provenance panel | UI para mostrar fuentes y rationale. | 5 h | P0-17 |
-| P1-08 | Langfuse instrumentation | Instrumentar grafo, MCP y planner. | 5 h | P0-10 |
-| P1-09 | Groundedness evaluation | Evaluar que las explicaciones estén respaldadas. | 5 h | P1-08 |
-| P1-10 | Historical profiles | Perfil de espera por atracción/bloque temporal. | 8 h | P1-04 |
-| P1-11 | Historical simulator | Simular múltiples días con snapshots reales. | 8 h | P1-04 |
+| P1-01 | ThemeParks adapter | Integrate real attraction, schedule and wait data. | 6 h | P0-03 |
+| P1-02 | Queue-Times adapter | Integrate live waits and attribution. | 5 h | P0-03 |
+| P1-03 | Open-Meteo adapter | Integrate real weather. | 3 h | P0-03 |
+| P1-04 | Postgres snapshots | Persist snapshots, plans and events. | 8 h | P1-01 |
+| P1-05 | Knowledge MCP | Implement policy and attraction knowledge tools. | 6 h | P0-01 |
+| P1-06 | Qdrant corpus | Load policies and attraction profiles. | 6 h | P1-05 |
+| P1-07 | Provenance panel | UI to display sources and rationale. | 5 h | P0-17 |
+| P1-08 | Langfuse instrumentation | Instrument the graph, MCP and planner. | 5 h | P0-10 |
+| P1-09 | Groundedness evaluation | Evaluate that explanations are supported by data. | 5 h | P1-08 |
+| P1-10 | Historical profiles | Wait profile per attraction/time block. | 8 h | P1-04 |
+| P1-11 | Historical simulator | Simulate multiple days with real snapshots. | 8 h | P1-04 |
 | P1-12 | Data quality | Missing/stale/flapping detection. | 5 h | P1-04 |
 
-**Estimación P1 total: ~70 h.**
+**Total P1 estimate: ~70 h.**
 
 ---
 
 # 44. P2 — Stretch
 
-| ID | Item | Descripción | Est. | Dependencias |
+| ID | Item | Description | Est. | Dependencies |
 |---|---|---|---:|---|
-| P2-01 | Feature engineering | Features para forecast a 30–120 min. | 6 h | P1-10 |
-| P2-02 | LightGBM forecast | Modelo residual de predicción de waits. | 8 h | P2-01 |
-| P2-03 | Forecast backtesting | MAE y p90 coverage por estrategia/horizonte. | 6 h | P2-02 |
-| P2-04 | Forecast gating | Activar ML únicamente si mejora el benchmark. | 3 h | P2-03 |
-| P2-05 | CP-SAT optimizer | Implementar estrategia alternativa. | 10 h | P0-06 |
-| P2-06 | Feedback intelligence | Retrieval de propuestas previas para análisis. | 6 h | P1-06 |
-| P2-07 | Multiple MCP containers | Separar físicamente data/knowledge/planner. | 5 h | P0-08 |
-| P2-08 | Claude Desktop | Integración de MCP como demostración adicional. | 5 h | P2-07 |
-| P2-09 | Advanced UI | Mejoras visuales y experiencia de usuario. | 8 h | P0-17 |
+| P2-01 | Feature engineering | Features for 30–120 min forecasting. | 6 h | P1-10 |
+| P2-02 | LightGBM forecast | Residual model for wait prediction. | 8 h | P2-01 |
+| P2-03 | Forecast backtesting | MAE and p90 coverage per strategy/horizon. | 6 h | P2-02 |
+| P2-04 | Forecast gating | Enable ML only if it improves the benchmark. | 3 h | P2-03 |
+| P2-05 | CP-SAT optimizer | Implement an alternative strategy. | 10 h | P0-06 |
+| P2-06 | Feedback intelligence | Retrieval of previous proposals for analysis. | 6 h | P1-06 |
+| P2-07 | Multiple MCP containers | Physically separate data/knowledge/planner. | 5 h | P0-08 |
+| P2-08 | Claude Desktop | MCP integration as an additional demonstration. | 5 h | P2-07 |
+| P2-09 | Advanced UI | Visual and user experience improvements. | 8 h | P0-17 |
 
-**Estimación P2 total: ~57 h.**
+**Total P2 estimate: ~57 h.**
 
 ---
 
-# 45. Priorización práctica para el equipo
+# 45. Practical prioritization for the team
 
-La regla de trabajo será:
+The working rule will be:
 
 ```text
 P0 = must work
@@ -1996,9 +2003,9 @@ P1 = should work
 P2 = nice to have
 ```
 
-Nunca se debe retrasar un P0 para completar un P2.
+A P0 must never be delayed in order to complete a P2.
 
-Particularmente:
+In particular:
 
 ```text
 Greedy optimizer
@@ -2030,7 +2037,7 @@ advanced UI
 
 ## Sprint 1 — Vertical Slice
 
-Objetivo:
+Objective:
 
 ```text
 User
@@ -2050,13 +2057,13 @@ approval
 
 Definition of Done:
 
-> Un usuario puede solicitar un itinerario y aprobarlo completamente usando datos simulados.
+> A user can request an itinerary and fully approve it using simulated data.
 
 ---
 
 # 47. Sprint 2 — Real Data
 
-Objetivo:
+Objective:
 
 ```text
 ThemeParks
@@ -2068,7 +2075,7 @@ MCP
 ParkMind
 ```
 
-Añadir:
+Add:
 
 ```text
 Postgres
@@ -2078,13 +2085,13 @@ provenance
 
 Definition of Done:
 
-> El plan se genera utilizando contexto real y puede rastrearse hasta las fuentes.
+> The plan is generated using real context and can be traced back to its sources.
 
 ---
 
 # 48. Sprint 3 — Knowledge + Observability
 
-Objetivo:
+Objective:
 
 ```text
 Qdrant
@@ -2096,13 +2103,13 @@ Grounded explanation
 
 Definition of Done:
 
-> El usuario puede preguntar por qué se tomó una decisión y la respuesta está respaldada por datos.
+> The user can ask why a decision was made and the answer is supported by data.
 
 ---
 
 # 49. Sprint 4 — Replanning
 
-Objetivo:
+Objective:
 
 ```text
 Approved plan
@@ -2126,15 +2133,15 @@ Approval
 
 Definition of Done:
 
-> Una atracción caída genera una propuesta válida de modificación sin aplicar automáticamente el cambio.
+> A downed attraction generates a valid modification proposal without automatically applying the change.
 
 ---
 
 # 50. Sprint 5 — Evaluation + Demo
 
-Objetivo:
+Objective:
 
-Comparar:
+Compare:
 
 ```text
 Popular-first
@@ -2142,7 +2149,7 @@ Static planner
 ParkMind
 ```
 
-Medir:
+Measure:
 
 ```text
 wait
@@ -2157,48 +2164,47 @@ cost
 
 Definition of Done:
 
-> Existe una comparación reproducible y una demo completamente ensayada.
+> A reproducible comparison exists and the demo is fully rehearsed.
 
 ---
 
-# 51. Decisions Already Frozen 
+# 51. Decisions Already Frozen
 
-Estas decisiones se consideran **establecidas**, no abiertas:
+These decisions are considered **settled**, not open:
 
 ### 1. Deterministic planning
 
-El LLM no genera directamente el itinerario.
+The LLM does not generate the itinerary directly.
 
 ### 2. Constraint gate
 
-Todo plan debe pasar por el validator.
+Every plan must pass through the validator.
 
 ### 3. Hexagonal core
 
-`parkmind_core` permanece independiente de infraestructura.
+`parkmind_core` remains independent of infrastructure.
 
 ### 4. Human approval
 
-Todo cambio significativo requiere aprobación.
+Every significant change requires approval.
 
 ### 5. Provenance
 
-Las decisiones relevantes deben poder rastrearse.
+Relevant decisions must be traceable.
 
 ### 6. Degradation
 
-Los fallos de dependencias externas no deben producir errores crudos al usuario.
+Failures of external dependencies must not produce raw errors for the user.
 
 ### 7. Event-driven replanning
 
-El agente se despierta por eventos significativos, no por cada snapshot.
-
+The agent is woken by significant events, not by every snapshot.
 
 ---
 
 # 52. Decisions Still Open
 
-Solamente deberían quedar como decisiones abiertas de implementación:
+Only implementation decisions should remain open:
 
 ### UI
 
@@ -2206,32 +2212,31 @@ Solamente deberían quedar como decisiones abiertas de implementación:
 Streamlit
 ```
 
-como default por velocidad o Next.js para hacerla más robusto y vistosa.
+as the default for speed, or Next.js to make it more robust and visually appealing.
 
 ### LLM
 
-Modelo hospedado para los prompts principales y modelo local para embeddings.
+A hosted model for the main prompts and a local model for embeddings.
 
-Se recomienda esto por equilibrio entre calidad, latencia y complejidad.
+This is recommended for the balance between quality, latency and complexity.
 
 ### Forecast
 
-Determinar mediante backtest si el modelo residual agrega valor.
+Determine through backtesting whether the residual model adds value.
 
 ### Optimizer
 
-Greedy obligatorio para MVP; CP-SAT opcional.
+Greedy is mandatory for the MVP; CP-SAT is optional.
 
 ---
 
 # 53. Final Architecture Principle
 
-
 > **ParkMind is not an LLM that creates an itinerary.**
 >
 > **ParkMind is an agentic decision-support system that interprets user intent, orchestrates tools, invokes deterministic optimization, validates the result, explains the recommendation, waits for human approval and continuously reacts to meaningful changes in the environment.**
 
-El valor agentic está en el ciclo:
+The agentic value lies in the loop:
 
 ```text
 PERCEIVE
@@ -2255,13 +2260,13 @@ MONITOR
 REPLAN
 ```
 
-Y la confiabilidad está en que:
+And reliability lies in the fact that:
 
 ```text
 LLM ≠ final decision maker
 ```
 
-sino:
+but rather:
 
 ```text
 LLM
@@ -2274,3 +2279,7 @@ constraint gate
   ↓
 human approval
 ```
+
+---
+
+*End of v1. Continue with [Architecture v2](Architecture-v2), which supersedes this document.*
