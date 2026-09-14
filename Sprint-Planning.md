@@ -1,13 +1,235 @@
-<html><head></head><body><h1>Sprint Planning</h1><h2>Overview</h2><p>The ParkMind project will be developed across <strong>8 weeks</strong>, from <strong>September 14, 2026, to November 8, 2026</strong>, following an iterative and incremental delivery approach.</p><p>The work will be organized into weekly sprints, with clear objectives, deliverables, and validation points. The goal is to continuously integrate, validate, and improve the multi-agent system rather than waiting until the end of the project to identify issues.</p><h3>Weekly Meetings</h3><p>The team will hold <strong>two meetings per week</strong> throughout the project.</p><p>The purpose of having two checkpoints per week is to:</p><ul><li><p>Track progress against the sprint objectives.</p></li><li><p>Identify blockers as early as possible.</p></li><li><p>Discuss technical decisions and dependencies.</p></li><li><p>Validate that the implementation is aligned with the proposed architecture.</p></li><li><p>Avoid waiting until the end of the sprint to raise problems.</p></li><li><p>Quickly redistribute work or adjust priorities when necessary.</p></li><li><p>Maintain continuous alignment across the team.</p></li></ul><blockquote><p><strong>Principle:</strong> If a blocker appears, it should be raised during the next available meeting rather than waiting until the sprint review.</p></blockquote><hr><h2>8-Week Sprint Plan</h2>
-Sprint | Dates | Main Focus | Key Deliverables
--- | -- | -- | --
-Sprint 1 | Sep 14 – Sep 20 | Project Foundation & Architecture | Repository structure, architecture definition, technical decisions, initial LangGraph setup
-Sprint 2 | Sep 21 – Sep 27 | Core LangGraph Orchestration | Initial workflow, state management, agent routing, basic multi-agent flow
-Sprint 3 | Sep 28 – Oct 4 | Specialist Agents & Tools | Specialist agents, tool/API integration, structured outputs
-Sprint 4 | Oct 5 – Oct 11 | Personalized Recommendation Engine | Guest preferences, recommendation logic, initial plan synthesis
-Sprint 5 | Oct 12 – Oct 18 | Real-Time Replanning & Human-in-the-Loop | interrupt() / resume workflow, guest approval, dynamic replanning
-Sprint 6 | Oct 19 – Oct 25 | LLM & Recommendation Validation | Recommendation validation, hallucination prevention, business-rule validation, evaluation
-Sprint 7 | Oct 26 – Nov 1 | Integration & Demo Preparation | End-to-end integration, Docker Compose, evaluation results, demo scenarios
-Sprint 8 | Nov 2 – Nov 8 | Final Demo & Delivery | Final fixes, documentation, presentation, final demo and project delivery
+# Sprint Planning
 
-<hr><h2>Sprint 1 — Project Foundation &amp; Architecture</h2><p><strong>September 14 – September 20</strong></p><h3>Objectives</h3><ul><li><p>Establish the technical foundation of ParkMind.</p></li><li><p>Define the target architecture and agent responsibilities.</p></li><li><p>Set up the development workflow.</p></li><li><p>Validate the initial LangGraph environment.</p></li></ul><h3>Planned Work</h3><ul><li><p>Repository and project structure.</p></li><li><p>LangGraph project setup.</p></li><li><p>Architecture documentation.</p></li><li><p>Agent responsibilities and boundaries.</p></li><li><p>Environment configuration.</p></li><li><p>Initial technical decisions.</p></li><li><p>Initial investigation of Human-in-the-Loop using LangGraph <code inline="">interrupt()</code> / resume.</p></li></ul><h3>Expected Outcome</h3><p>A working project skeleton with a clearly documented architecture and a validated technical foundation.</p><hr><h2>Sprint 2 — Core LangGraph Orchestration</h2><p><strong>September 21 – September 27</strong></p><h3>Objectives</h3><p>Build the core orchestration workflow that coordinates ParkMind's agents.</p><h3>Planned Work</h3><ul><li><p>Define shared state.</p></li><li><p>Implement the main orchestrator.</p></li><li><p>Implement initial agent routing.</p></li><li><p>Define agent-to-agent communication.</p></li><li><p>Establish session boundaries and state management.</p></li><li><p>Create a basic end-to-end workflow.</p></li></ul><h3>Expected Outcome</h3><p>A functional multi-agent workflow capable of receiving a guest request and routing it through the appropriate agents.</p><hr><h2>Sprint 3 — Specialist Agents &amp; Tools</h2><p><strong>September 28 – October 4</strong></p><h3>Objectives</h3><p>Implement the specialist agents and the tools/data sources required by ParkMind.</p><h3>Planned Work</h3><ul><li><p>Ride/attraction agent.</p></li><li><p>Shows/events agent.</p></li><li><p>Food/restaurant agent.</p></li><li><p>Weather/context agent.</p></li><li><p>Location or park-status information.</p></li><li><p>Tool/API integration.</p></li><li><p>Structured tool outputs.</p></li><li><p>Error and unavailable-data handling.</p></li></ul><h3>Expected Outcome</h3><p>Specialist agents can independently retrieve and process the information required to build a park plan.</p><hr><h2>Sprint 4 — Personalized Recommendation Engine</h2><p><strong>October 5 – October 11</strong></p><h3>Objectives</h3><p>Make ParkMind capable of generating recommendations based on the guest's preferences and context.</p><h3>Planned Work</h3><ul><li><p>Define guest preference model.</p></li><li><p>Incorporate preferences into agent decisions.</p></li><li><p>Implement recommendation generation.</p></li><li><p>Define recommendation constraints.</p></li><li><p>Create the initial plan synthesis workflow.</p></li><li><p>Ensure recommendations are traceable to available data.</p></li></ul><h3>Expected Outcome</h3><p>ParkMind can generate a personalized park itinerary based on guest preferences and current park information.</p><hr><h2>Sprint 5 — Real-Time Replanning &amp; Human-in-the-Loop</h2><p><strong>October 12 – October 18</strong></p><h3>Objectives</h3><p>Implement ParkMind's core differentiator: <strong>real-time replanning with guest approval</strong>.</p><h3>Planned Work</h3><ul><li><p>Implement LangGraph <code inline="">interrupt()</code> / resume.</p></li><li><p>Detect situations requiring plan changes.</p></li><li><p>Generate an alternative plan.</p></li><li><p>Present the proposed change to the guest.</p></li><li><p>Wait for guest approval.</p></li><li><p>Resume the workflow after approval.</p></li><li><p>Validate that the updated plan remains consistent.</p></li></ul><h3>Expected Outcome</h3><p>ParkMind can dynamically adapt the guest's plan while keeping the guest in control of every significant change.</p><hr><h2>Sprint 6 — LLM &amp; Recommendation Validation</h2><p><strong>October 19 – October 25</strong></p><h3>Objectives</h3><p>Validate the quality, reliability, and correctness of the LLM-generated recommendations.</p><h3>Planned Work</h3><ul><li><p>Hallucination detection and prevention.</p></li><li><p>Business-rule validation.</p></li><li><p>Closed attraction validation.</p></li><li><p>Past-event validation.</p></li><li><p>Schedule and time consistency.</p></li><li><p>Preference alignment.</p></li><li><p>Recommendation quality evaluation.</p></li><li><p>Define and execute evaluation scenarios.</p></li></ul><h3>Expected Outcome</h3><p>A measurable validation process demonstrating that ParkMind's recommendations are grounded, feasible, and aligned with guest preferences.</p><hr><h2>Sprint 7 — Integration &amp; Demo Preparation</h2><p><strong>October 26 – November 1</strong></p><h3>Objectives</h3><p>Bring the complete system together and prepare the final demonstration.</p><h3>Planned Work</h3><ul><li><p>End-to-end integration.</p></li><li><p>Integration testing.</p></li><li><p>Docker Compose setup.</p></li><li><p>Final LangSmith/evaluation instrumentation.</p></li><li><p>Performance and reliability checks.</p></li><li><p>Demo scenarios.</p></li><li><p>Identify and resolve remaining blockers.</p></li><li><p>Final architecture documentation.</p></li></ul><h3>Expected Outcome</h3><p>A stable end-to-end ParkMind prototype ready for final demonstration.</p><hr><h2>Sprint 8 — Final Demo &amp; Delivery</h2><p><strong>November 2 – November 8</strong></p><h3>Objectives</h3><p>Finalize the project and deliver the capstone presentation.</p><h3>Planned Work</h3><ul><li><p>Final bug fixes.</p></li><li><p>Final validation.</p></li><li><p>Documentation review.</p></li><li><p>Architecture review.</p></li><li><p>Evaluation results consolidation.</p></li><li><p>Final demo preparation.</p></li><li><p>Presentation preparation.</p></li><li><p>Final project delivery.</p></li></ul><h3>Expected Outcome</h3><p>A complete, documented, evaluated, and demonstrable ParkMind prototype.</p></body></html>
+## Overview
+
+The ParkMind project will be developed across **8 weeks**, from **September 14, 2026, to November 8, 2026**, following an iterative and incremental delivery approach.
+
+The work will be organized into weekly sprints, with clear objectives, deliverables, and validation points. The goal is to continuously integrate, validate, and improve the multi-agent system rather than waiting until the end of the project to identify issues.
+
+## Weekly Meetings
+
+The team will hold **two meetings per week** throughout the project.
+
+The purpose of having two checkpoints per week is to:
+
+- Track progress against the sprint objectives.
+- Identify blockers as early as possible.
+- Discuss technical decisions and dependencies.
+- Validate that the implementation is aligned with the proposed architecture.
+- Avoid waiting until the end of the sprint to raise problems.
+- Quickly redistribute work or adjust priorities when necessary.
+- Maintain continuous alignment across the team.
+
+> **Principle:** If a blocker appears, it should be raised during the next available meeting rather than waiting until the sprint review.
+
+---
+
+# 8-Week Sprint Plan
+
+| Sprint | Dates | Main Focus | Key Deliverables |
+|---|---|---|---|
+| **Sprint 1** | Sep 14 – Sep 20 | Project Foundation & Architecture | Repository structure, architecture definition, technical decisions, initial LangGraph setup |
+| **Sprint 2** | Sep 21 – Sep 27 | Core LangGraph Orchestration | Initial workflow, state management, agent routing, basic multi-agent flow |
+| **Sprint 3** | Sep 28 – Oct 4 | Specialist Agents & Tools | Specialist agents, tool/API integration, structured outputs |
+| **Sprint 4** | Oct 5 – Oct 11 | Personalized Recommendation Engine | Guest preferences, recommendation logic, initial plan synthesis |
+| **Sprint 5** | Oct 12 – Oct 18 | Real-Time Replanning & Human-in-the-Loop | `interrupt()` / resume workflow, guest approval, dynamic replanning |
+| **Sprint 6** | Oct 19 – Oct 25 | LLM & Recommendation Validation | Recommendation validation, hallucination prevention, business-rule validation, evaluation |
+| **Sprint 7** | Oct 26 – Nov 1 | Integration & Demo Preparation | End-to-end integration, Docker Compose, evaluation results, demo scenarios |
+| **Sprint 8** | Nov 2 – Nov 8 | Final Demo & Delivery | Final fixes, documentation, presentation, final demo and project delivery |
+
+---
+
+## Sprint 1 — Project Foundation & Architecture
+
+**September 14 – September 20**
+
+### Objectives
+
+- Establish the technical foundation of ParkMind.
+- Define the target architecture and agent responsibilities.
+- Set up the development workflow.
+- Validate the initial LangGraph environment.
+
+### Planned Work
+
+- Repository and project structure.
+- LangGraph project setup.
+- Architecture documentation.
+- Agent responsibilities and boundaries.
+- Environment configuration.
+- Initial technical decisions.
+- Initial investigation of Human-in-the-Loop using LangGraph `interrupt()` / resume.
+
+### Expected Outcome
+
+A working project skeleton with a clearly documented architecture and a validated technical foundation.
+
+---
+
+## Sprint 2 — Core LangGraph Orchestration
+
+**September 21 – September 27**
+
+### Objectives
+
+Build the core orchestration workflow that coordinates ParkMind's agents.
+
+### Planned Work
+
+- Define shared state.
+- Implement the main orchestrator.
+- Implement initial agent routing.
+- Define agent-to-agent communication.
+- Establish session boundaries and state management.
+- Create a basic end-to-end workflow.
+
+### Expected Outcome
+
+A functional multi-agent workflow capable of receiving a guest request and routing it through the appropriate agents.
+
+---
+
+## Sprint 3 — Specialist Agents & Tools
+
+**September 28 – October 4**
+
+### Objectives
+
+Implement the specialist agents and the tools/data sources required by ParkMind.
+
+### Planned Work
+
+- Ride/attraction agent.
+- Shows/events agent.
+- Food/restaurant agent.
+- Weather/context agent.
+- Location or park-status information.
+- Tool/API integration.
+- Structured tool outputs.
+- Error and unavailable-data handling.
+
+### Expected Outcome
+
+Specialist agents can independently retrieve and process the information required to build a park plan.
+
+---
+
+## Sprint 4 — Personalized Recommendation Engine
+
+**October 5 – October 11**
+
+### Objectives
+
+Make ParkMind capable of generating recommendations based on the guest's preferences and context.
+
+### Planned Work
+
+- Define guest preference model.
+- Incorporate preferences into agent decisions.
+- Implement recommendation generation.
+- Define recommendation constraints.
+- Create the initial plan synthesis workflow.
+- Ensure recommendations are traceable to available data.
+
+### Expected Outcome
+
+ParkMind can generate a personalized park itinerary based on guest preferences and current park information.
+
+---
+
+## Sprint 5 — Real-Time Replanning & Human-in-the-Loop
+
+**October 12 – October 18**
+
+### Objectives
+
+Implement ParkMind's core differentiator: **real-time replanning with guest approval**.
+
+### Planned Work
+
+- Implement LangGraph `interrupt()` / resume.
+- Detect situations requiring plan changes.
+- Generate an alternative plan.
+- Present the proposed change to the guest.
+- Wait for guest approval.
+- Resume the workflow after approval.
+- Validate that the updated plan remains consistent.
+
+### Expected Outcome
+
+ParkMind can dynamically adapt the guest's plan while keeping the guest in control of every significant change.
+
+---
+
+## Sprint 6 — LLM & Recommendation Validation
+
+**October 19 – October 25**
+
+### Objectives
+
+Validate the quality, reliability, and correctness of the LLM-generated recommendations.
+
+### Planned Work
+
+- Hallucination detection and prevention.
+- Business-rule validation.
+- Closed attraction validation.
+- Past-event validation.
+- Schedule and time consistency.
+- Preference alignment.
+- Recommendation quality evaluation.
+- Define and execute evaluation scenarios.
+
+### Expected Outcome
+
+A measurable validation process demonstrating that ParkMind's recommendations are grounded, feasible, and aligned with guest preferences.
+
+---
+
+## Sprint 7 — Integration & Demo Preparation
+
+**October 26 – November 1**
+
+### Objectives
+
+Bring the complete system together and prepare the final demonstration.
+
+### Planned Work
+
+- End-to-end integration.
+- Integration testing.
+- Docker Compose setup.
+- Final LangSmith/evaluation instrumentation.
+- Performance and reliability checks.
+- Demo scenarios.
+- Identify and resolve remaining blockers.
+- Final architecture documentation.
+
+### Expected Outcome
+
+A stable end-to-end ParkMind prototype ready for final demonstration.
+
+---
+
+## Sprint 8 — Final Demo & Delivery
+
+**November 2 – November 8**
+
+### Objectives
+
+Finalize the project and deliver the capstone presentation.
+
+### Planned Work
+
+- Final bug fixes.
+- Final validation.
+- Documentation review.
+- Architecture review.
+- Evaluation results consolidation.
+- Final demo preparation.
+- Presentation preparation.
+- Final project delivery.
+
+### Expected Outcome
+
+A complete, documented, evaluated, and demonstrable ParkMind prototype.
