@@ -1,5 +1,3 @@
-# Team Development Workflow & Branching Guidelines
-
 ## Purpose
 
 This document defines the team's development workflow, branch naming conventions, commit guidelines, and Pull Request process for the ParkMind project.
