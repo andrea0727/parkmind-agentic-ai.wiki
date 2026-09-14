@@ -122,7 +122,7 @@ A modification of the plan is not applied automatically.
 
 # 4. Central architectural decision
 
-> **The LLM handles language and reasoning; planning decisions belong to deterministic code.**
+> **The LLM handles language understanding, interpretation, orchestration and explanation; planning decisions belong to deterministic code.**
 
 An LLM can correctly interpret:
 
@@ -223,7 +223,7 @@ The guest model sits *between* the agent and the engine. It produces inputs. It 
 ┌──────────────────────────────────────────────────────────────┐
 │                      GUEST MODEL                             │
 │                                                              │
-│ GuestProfile · GroupResolver · PreferenceLearner             │
+│ GuestProfile · GroupResolver · PreferenceLearner / Preference Model             │
 │ BehaviorLog · AccessibilityRequirements                      │
 └───────────────────────────────┬──────────────────────────────┘
                                 │
@@ -367,7 +367,7 @@ The intensity statement is a **preference** (soft, learnable). The walking limit
 
 ---
 
-# 8. Agent 2 — Context & Policy Analyst
+# 8. Agent 2 — Context & Policy Analysis Capability
 
 This responsibility covers the interpretation of external context. It can use:
 
@@ -514,7 +514,7 @@ Two properties matter:
 2. **Every dimension carries a confidence.** A preference elicited once in conversation and a preference confirmed across ten accepted proposals are not the same evidence, and the scorer should not treat them as such.
 
 > `walking_tolerance` in the profile is a *comfort* signal and may be traded against utility.
-> A walking **limit** for a guest with reduced mobility is not part of this object — see [§12](#12-accessibility--safety-constraints).
+> A walking **limit** **limit** is a hard, per-guest daily constraint and belongs in `AccessibilityRequirements`, not in `GuestProfile` — see [§12](#12-accessibility--safety-constraints).
 
 ---
 
@@ -561,7 +561,7 @@ Working policy for the MVP:
 
 - **Hard constraints are the union**, never the average. If one guest cannot ride, nobody schedules that guest onto it.
 - **Soft preferences are aggregated with a fairness penalty**, so that the optimizer is discouraged from satisfying three guests completely while ignoring the fourth.
-- **Minimum satisfaction floor**: every guest should reach at least one high-affinity attraction before any guest reaches their third.
+- **Minimum satisfaction floor**: the MVP treats this as a configurable optimization parameter, not a fixed rule such as "one high-affinity attraction before any guest reaches their third." The exact threshold should be selected and evaluated experimentally.
 
 Resolving that conflict without sacrificing anyone is a more interesting and more genuinely agentic problem than minimizing wait time, and it is directly measurable — see *Group Conflict Resolution Rate* in [§45](#45-metrics).
 
@@ -580,7 +580,7 @@ So accessibility is a separate object and a **hard rule inside the ConstraintChe
 ```python
 class AccessibilityRequirements(BaseModel):
     guest_id: str
-    walking_limit_minutes: int | None
+    daily_walking_limit_minutes: int | None
     rest_frequency_minutes: int | None
     mobility_requirements: list[str]
     heat_sensitivity: bool
@@ -644,6 +644,7 @@ LEARNED INTELLIGENCE              DETERMINISTIC CORE
 - The **ML model** never decides the itinerary — it only tunes the objective function that the optimizer already maximizes.
 - The **deterministic block still governs.** ML only gives it better input numbers.
 
+
 Every plan, regardless of how it was scored, still passes the constraint gate and still requires human approval.
 
 ---
@@ -668,7 +669,19 @@ The four options were considered explicitly and closed: use a pre-existing model
 
 ## 14.2 Where ML actually earns its place
 
-The natural ML problem for this product is **predicting guest preference**, because there no tool and no dataset exists.
+The natural ML problem for this product is **predicting guest preference**, because no external tool provides the guest-specific preference model we need. For the MVP, however, the adaptation loop is deterministic; the ML model is a later optional extension.
+
+### MVP — deterministic preference update
+
+```text
+BehaviorEvent
+      ↓
+PreferenceUpdater
+      ↓
+Updated weights / confidence
+```
+
+### P2 — ML preference model
 
 ```text
 Historical interactions
@@ -1503,7 +1516,7 @@ class GuestProfile(BaseModel):
 ```python
 class AccessibilityRequirements(BaseModel):
     guest_id: str
-    walking_limit_minutes: int | None
+    daily_walking_limit_minutes: int | None
     rest_frequency_minutes: int | None
     mobility_requirements: list[str]
     heat_sensitivity: bool
@@ -1515,7 +1528,18 @@ class AccessibilityRequirements(BaseModel):
 ## BehaviorLog *(new)*
 
 ```python
+
+BehaviorEventType = Literal[
+    "PROPOSAL_ACCEPTED",
+    "PROPOSAL_REJECTED",
+    "PROPOSAL_EDITED",
+    "ATTRACTION_COMPLETED",
+    "ATTRACTION_SKIPPED",
+    "ALTERNATIVE_REQUESTED",
+]
+
 class BehaviorEntry(BaseModel):
+    event_type: BehaviorEventType
     proposal_id: str
     decision: Literal["ACCEPTED", "REJECTED", "EDITED"]
     rejection_reason: RejectionReason | None
@@ -2109,6 +2133,8 @@ Full optimization once, no replanning.
 A single hosted LLM with the same tool access and the same prompt, asked to produce the itinerary directly. No guest model, no deterministic optimizer, no constraint gate.
 
 This baseline exists to answer the central defence question — *why not just use ChatGPT or Gemini?* — with measurements rather than assertions. Expected failure modes we intend to quantify: hard-constraint violations, accessibility violations, non-reproducibility across identical runs, and near-identical plans for opposing profiles (low personalization lift).
+
+**Fairness protocol:** the baseline receives the same guest information, park state, weather/context, available data tools, time horizon and output requirements as ParkMind. It does not receive the deterministic optimizer, Guest Preference Model, or constraint gate during generation. Its generated itinerary is then evaluated **post hoc with the same constraint checker and evaluation metrics** used for ParkMind.
 
 ### ParkMind
 
