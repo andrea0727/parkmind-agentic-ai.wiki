@@ -1,4 +1,6 @@
-**ParkMind is an agentic AI concierge that builds a personalized day plan for a theme park visit, keeps it valid in real time, and asks the guest before changing anything.**
+# ParkMind
+
+**An agentic AI concierge that builds a personalized day plan for a theme park visit, keeps it valid in real time, and asks the guest before changing anything.**
 
 Capstone project — AI Agentic Frameworks.
 
