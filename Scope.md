@@ -1,6 +1,6 @@
 # Build Scope
 
-Full architecture: GitHub Wiki → "Architecture v2 Consolidated".
+Full architecture: GitHub Wiki → "Architecture v2".
 
 
 | Component | Full design |  Build |
