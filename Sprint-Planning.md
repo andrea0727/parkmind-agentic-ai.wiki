@@ -1,5 +1,3 @@
-# Sprint Planning
-
 ## Overview
 
 The ParkMind project will be developed across **8 weeks**, from **September 14, 2026, to November 8, 2026**, following an iterative and incremental delivery approach.
