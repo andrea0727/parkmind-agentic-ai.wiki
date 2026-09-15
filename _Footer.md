@@ -1,39 +1,79 @@
-These items establish the deterministic foundation and should be completed before serious agent integration.
+# ParkMind — Condensed Implementation Backlog
 
-| ID | Work item | Est. hours | Depends on | Definition of Done |
+| IDWork | item | Est. hours | Depends on | Definition of Done |
 |---|---|---:|---|---|
-| **P0-01** | Freeze domain contracts | **8 h** | — | Pydantic/domain contracts are implemented, versioned and validated. |
-| **P0-02** | Define `ParkMindState` | **4 h** | P0-01 | LangGraph state represents initial and replanning workflows. |
-| **P0-03** | Establish `parkmind_core` package | **4 h** | — | Framework-independent core structure exists. |
-| **P0-04** | Build `ParkGraph` | **14 h** | P0-01 | Graph, walking, opening hours, shows and accessibility metadata work deterministically. |
-| **P0-05** | Implement `GroupResolver` | **10 h** | P0-01 | Conflicting profiles produce deterministic group objectives + fairness metrics. |
-| **P0-06** | Implement `PreferenceScorer` | **8 h** | P0-05 | Candidate attractions receive deterministic utility scores. |
-| **P0-07** | Implement `ConstraintChecker` | **18 h** | P0-01, P0-04 | All 10 hard rules are implemented and tested. |
-| **P0-08** | Implement `GreedyInsertionOptimizer` | **16 h** | P0-04, P0-05, P0-06 | Deterministic itinerary generation works. |
-| **P0-09** | Implement `ForecastService` abstraction | **8 h** | P0-01 | API + historical fallback strategy is abstracted. |
-| **P0-10** | Implement `Replanner` + `PlanDiff` | **14 h** | P0-07, P0-08 | Replanning generates a candidate plan and diff. |
-| **P0-11** | Core test suite | **18 h** | P0-04 → P0-10 | Core logic is covered with meaningful regression tests. |
+| P0-01 | Freeze implementation charter and ADRs | 3 | None | The architecture baseline is versioned in the repository. ; Every frozen architectural decision has an ADR or explicit section. ; Any unresolved architectural question is clearly marked as unresolved rather than silently decided. |
+| P0-02 | Repository and Python environment | 5 | P0-01 | `poetry install` succeeds on a clean checkout. ; Lint and type-check commands work. ; `pytest` discovers and runs the test suite. ; `.env.example` documents required configuration. ; A clean checkout can execute the basic project command successfully. |
+| P0-03 | Docker Compose development environment | 4 | P0-02 | `docker compose up` starts the required infrastructure. ; Database connectivity works from the application. ; Startup/configuration failures are diagnosable from logs. ; A documented reset procedure exists. |
+| P0-04 | CI pipeline | 4 | P0-02 | Every pull request runs automated checks. ; A failing test or type error fails CI. ; Tests are reproducible in CI without developer-specific paths. |
+| P0-05 | Core domain models | 9 | P0-01, P0-02 | Models validate required fields and invalid ranges. ; Serialization/deserialization works. ; Core contracts do not import framework adapters. ; Unit tests cover valid and invalid examples. |
+| P0-06 | Constraint taxonomy and typed rule identifiers | 4 | P0-05 | Rules and statuses are represented by stable enums/literals. ; Constraint violations are machine-readable. ; Rejection reasons are stable enough to be aggregated in evaluation. |
+| P0-07 | ThemeParks adapter | 9 | P0-05 | Catalog can be loaded into the internal domain model. ; Live waits/status can be retrieved and normalized. ; Schedules/showtimes are represented with correct timestamps/timezone handling. ; Retries and expected API errors are handled. ; Fixture-based tests work without network access. ; Raw provider schema does not leak into `core`. |
+| P0-08 | Open-Meteo adapter | 4 | P0-05 | Temperature and precipitation are mapped to the internal weather model. ; Timezones are normalized. ; API failure is represented as a recoverable data-quality condition. ; Fixtures cover at least normal and unavailable responses. |
+| P0-09 | Routing adapter / walking estimates | 6 | P0-05 | `walk_minutes(a, b)` is available through a port. ; The core does not know which routing provider is used. ; Missing routes have explicit fallback behavior. ; Tests cover normal, missing and invalid route responses. |
+| P0-10 | Normalization and stable internal IDs | 6 | P0-07, P0-08, P0-09 | The same attraction has a stable internal ID across snapshots. ; Provider IDs can be traced back through provenance. ; Status and timestamps use canonical values. ; Duplicate/missing mapping cases are surfaced rather than silently merged. |
+| P0-11 | Snapshot collector | 7 | P0-03, P0-07, P0-10 | Re-running the same snapshot does not create unintended duplicates. ; Each snapshot has retrieval time and provenance. ; The application can retrieve the most recent valid snapshot. ; A simple scheduled/local execution path is documented. |
+| P0-12 | PostgreSQL schema and repositories | 9 | P0-03, P0-05 | Fresh database migrations create the complete MVP schema. ; Repositories are testable independently of the HTTP layer. ; Seed data can populate a reproducible development scenario. ; Active plan vs candidate/proposal state is persisted distinctly. |
+| P0-13 | ParkGraph | 8 | P0-09, P0-10, P0-12 | `walk_minutes(a,b)` works through the graph/routing abstraction. ; Opening-time checks work. ; Showtimes can be queried. ; Candidate nodes can be filtered by known eligibility metadata. ; Unit tests cover temporal and graph edge cases. |
+| P0-14 | GuestProfile service | 6 | P0-05, P0-12 | Multiple guests can be stored independently. ; A profile can be retrieved and updated without overwriting unrelated dimensions. ; Confidence values are validated. ; Explicit user statements can be distinguished from observed/learned values. |
+| P0-15 | Accessibility requirements as hard constraints | 6 | P0-05, P0-14 | Per-guest accessibility requirements are represented separately from preferences. ; An applicable restriction causes candidate rejection, not a utility penalty. ; Missing safety requirement data causes the candidate to be excluded/fail closed. ; Tests demonstrate that a high preference score cannot override a hard restriction. |
+| P0-16 | GroupPreferenceResolver | 8 | P0-14, P0-15 | Individual hard constraints are preserved. ; Soft preferences are aggregated deterministically. ; Fairness parameters are explicit and testable. ; Conflicting-persona tests show that the resolver does not silently erase one guest. |
+| P0-17 | PreferenceScorer | 7 | P0-13, P0-16 | Same inputs produce the same score. ; Preference weights affect candidate ranking in expected directions. ; Hard constraints are not encoded as ordinary score penalties. ; Tests cover sensitivity for intensity, queue tolerance, walking comfort and thematic affinities. |
+| P0-18 | ForecastService MVP | 7 | P0-07, P0-11, P0-13 | Forecasts are returned through a stable internal interface. ; The selected strategy is recorded in provenance. ; API failure can fall back to the available historical strategy. ; Forecast output is deterministic for fixture inputs. |
+| P0-19 | GreedyInsertionOptimizer | 11 | P0-13, P0-17, P0-18 | A valid candidate itinerary can be generated from deterministic inputs. ; The optimizer respects the provided hard-constraint inputs. ; Plans are reproducible for identical inputs. ; The optimizer exposes its selected objective value. ; The implementation does not import LangGraph, MCP or FastAPI. |
+| P0-20 | ConstraintChecker | 11 | P0-13, P0-15, P0-19 | Every rule has positive and negative tests. ; Violations return machine-readable rule IDs and useful context. ; A safety violation is never converted into a score or warning-only condition. ; A plan containing a closed attraction fails validation. ; A plan violating a guest-specific limit fails validation. |
+| P0-21 | Planner re-solve loop | 5 | P0-19, P0-20 | Checker failure can trigger another planning attempt. ; The number of attempts is bounded. ; An unsatisfiable scenario returns an explicit no-valid-plan result. ; No LLM call is required to repair a deterministic constraint failure. |
+| P0-22 | PlanDiff | 4 | P0-19 | Diff output is deterministic. ; Added/removed/moved stops are correctly identified. ; Time-only changes are distinguishable from attraction substitutions. ; Unit tests cover empty, identical and substantially changed plans. |
+| P0-23 | Replanner | 9 | P0-19, P0-20, P0-22 | An attraction closure produces a valid alternative plan. ; Existing completed/stable activities are preserved where possible. ; The result passes `ConstraintChecker`. ; `PlanDiff` identifies what changed. ; The system never keeps a currently unavailable attraction as an active stop. |
+| P0-24 | Single MCP server foundation | 5 | P0-02, P0-12 | MCP server starts locally. ; Tools expose typed input/output contracts. ; Server code delegates to application/core services instead of duplicating business logic. ; Errors are structured. |
+| P0-25 | Data MCP tools | 7 | P0-07, P0-08, P0-09, P0-24 | Each tool has typed request/response schemas. ; Responses include provenance where relevant. ; Fixtures allow offline integration tests. ; Provider-specific response formats do not leak through the MCP contract. |
+| P0-26 | Knowledge MCP MVP | 7 | P0-03, P0-12, P0-24 | A small seed corpus is indexed. ; `search_policies` works. ; `find_similar_attractions` works for the defined MVP corpus. ; Accessibility lookup returns a structured result plus provenance. ; Retrieval failure is handled without corrupting transactional guest state. |
+| P0-27 | Planner MCP tools | 7 | P0-18 through P0-23, P0-24 | All planner tools delegate to existing deterministic services. ; No planner logic is duplicated inside MCP handlers. ; Tool results include provenance and useful diagnostics. ; Integration tests verify end-to-end invocation. |
+| P0-28 | LangGraph state | 7 | P0-05, P0-23, P0-24 | State can be checkpointed and resumed. ; `current_plan` and `candidate_plan` are distinct. ; An unapproved candidate cannot become the active plan. ; State serialization is stable for persistence. |
+| P0-29 | `elicit` prompt and structured extraction | 6 | P0-05, P0-14, P0-15, P0-28 | Valid structured output is produced for representative scenarios. ; Missing required information is explicitly surfaced. ; Accessibility statements do not get silently stored as soft preferences. ; Schema-validation failure is recoverable. |
+| P0-30 | Initial planning graph | 9 | P0-18 through P0-29 | A user can start from natural language and receive a valid candidate plan. ; Candidate passes the deterministic checker before proposal. ; Explanation occurs only after validation. ; Human approval is required before activating the plan. |
+| P0-31 | `explain` prompt with provenance grounding | 5 | P0-22, P0-30 | No numerical value can be introduced unless present in the supplied data. ; Preference-derived values are labelled as stated or learned where applicable. ; The explanation can answer why a recommendation was selected. ; A test fixture verifies grounded output requirements. |
+| P0-32 | Human approval: approve/edit/reject | 7 | P0-28, P0-30, P0-31 | Approve activates the candidate. ; Edit re-checks the edited plan before activation. ; Reject stores the rejection reason. ; No direct LLM path can activate or mutate the production plan. |
+| P0-33 | Event detection and monitor | 7 | P0-11, P0-20 | Unimportant changes do not trigger replanning. ; Duplicate events are suppressed. ; Events have type, severity, confidence and `requires_replan`. ; Event generation is deterministic for fixture inputs. |
+| P0-34 | Replanning LangGraph workflow | 9 | P0-23, P0-28, P0-31, P0-33 | A significant event creates a proposal. ; Insignificant events are ignored. ; Proposed replans pass the same constraint gate as initial plans. ; Human approval is required before applying the change. ; Rejection leaves the current active plan unchanged. |
+| P0-35 | FastAPI application layer | 6 | P0-12, P0-30, P0-34 | OpenAPI documentation is generated. ; Requests/outputs map to application contracts. ; No planner business logic lives in route handlers. ; API tests cover successful and invalid requests. |
+| P0-36 | Streamlit MVP | 11 | P0-32, P0-35 | A complete initial-planning flow can be demonstrated visually. ; Approval state is clearly visible. ; Candidate and active plans are visually distinguishable. ; Replanning proposals can be reviewed and approved/rejected. |
+| P1-01 | BehaviorEvent model and persistence | 5 | P0-12, P0-32 | Behavior events have stable types. ; Events reference the proposal/plan context that generated them. ; Events are queryable for a guest. ; Event creation is idempotent where needed. |
+| P1-02 | Rejection reason taxonomy | 4 | P1-01 | Reasons are typed and validated. ; UI and agent can record them. ; Aggregation by reason is reproducible. |
+| P1-03 | Deterministic PreferenceUpdater | 7 | P0-14, P1-01, P1-02 | Stated preferences remain separately traceable. ; Repeated behavior changes confidence according to defined rules. ; A single noisy interaction cannot radically overwrite a profile. ; Updated values are versioned/provenanced. |
+| P1-04 | Feedback loop | 6 | P1-03, P0-17 | An accepted/rejected proposal can affect a subsequent recommendation. ; Before/after profile state can be inspected. ; The loop is deterministic for identical event sequences. |
+| P1-05 | Preference model versioning | 4 | P1-03, P0-12 | Each plan records the preference model/configuration version used. ; A historical plan can be reconstructed with its original version metadata. |
+| P1-06 | Queue-Times secondary data adapter | 6 | P0-07, P0-10, P0-11 | Secondary wait data can be queried through the same internal contract. ; Primary/secondary discrepancies are recorded. ; Fallback behavior is testable. ; Provenance identifies the selected source. |
+| P1-07 | Historical profiles | 7 | P0-11, P0-12, P0-18 | Historical profiles can be generated from stored snapshots. ; Forecasting can consume them as fallback. ; Missing history produces an explicit low-confidence/fallback state. |
+| P1-08 | Knowledge corpus ingestion | 6 | P0-26 | Corpus ingestion is repeatable. ; Documents have source/version metadata. ; Stored embeddings can be rebuilt. ; Search returns source references/provenance. |
+| P1-09 | Park-day simulator | 9 | P0-13, P0-19, P0-23, P0-33 | A day can be replayed without LLM dependency. ; Events can trigger replanning. ; The same scenario produces the same deterministic outcome. |
+| P1-10 | Synthetic personas | 6 | P1-09, P0-16 | Personas are versioned and reproducible. ; At least two strongly opposing profiles generate measurably different objectives. ; Group-conflict scenarios are available for regression tests. |
+| P1-11 | Synthetic behavior generation | 7 | P1-01, P1-09, P1-10 | Synthetic sessions generate valid behavior events. ; Persona ground-truth preferences remain separate from learned outputs. ; Learning datasets are reproducible from a seed/configuration. |
+| P1-12 | Formalize evaluation dataset/scenarios | 5 | P1-09, P1-10 | Each scenario has fixed inputs and expected evaluation outputs. ; ParkMind and all baselines can consume the same scenario format. |
+| P1-13 | Popular-first baseline | 4 | P1-12 | Baseline runs automatically over the scenario suite. ; It produces the same output schema used by evaluation. |
+| P1-14 | Static optimized baseline | 4 | P0-19, P1-12 | Baseline uses the same scenario context as ParkMind. ; It can be evaluated against the same metrics. |
+| P1-15 | LLM-only baseline protocol | 6 | P1-12 | Prompt and model/version are fixed for the experiment. ; Tool access is documented. ; Run budget/temperature or equivalent controls are documented. ; Baseline outputs can be re-evaluated offline with the same evaluator. |
+| P1-16 | Evaluation metrics engine | 9 | P1-13, P1-14, P1-15, P1-16 scenario infrastructure | Metrics are calculated automatically from comparable outputs. ; Gate metrics clearly identify release-blocking failures. ; Results are reproducible. ; Synthetic ground truth is kept separate from model predictions. |
+| P1-17 | Evaluation report and comparison runner | 8 | P1-13, P1-14, P1-15, P1-16 | One command runs the complete benchmark. ; Results are stored with scenario/configuration versions. ; ParkMind vs. baselines can be compared on identical scenarios. |
+| P1-18 | Langfuse observability | 6 | P0-30, P0-34 | A complete planning run can be traced end to end. ; Trace metadata includes plan/thread/snapshot/strategy/prompt/model versions where applicable. ; Failures can be correlated with the responsible component. |
+| P1-19 | Data quality and freshness monitoring | 5 | P0-11, P1-06, P1-07, P1-18 | The system can report whether it used live, secondary, cached or historical data. ; Source discrepancies are visible. ; Stale/invalid data cannot silently appear as fresh data. |
+| P1-20 | Provenance panel | 5 | P0-31, P0-36, P1-18 | Users can inspect why a recommendation was made. ; Source, retrieval/snapshot version and relevant decision metadata are visible. ; No provenance is fabricated by the UI. |
+| P1-21 | Accessibility-safe failure UX | 4 | P0-15, P0-26, P0-36 | Unsafe/unverified attractions are not offered as executable stops. ; The user sees a clear, non-medical explanation. ; Tests cover missing knowledge retrieval. |
+| P2-01 | ML preference prediction | 10 | P1-11, P1-16, P1-17 | A held-out evaluation protocol exists. ; The model demonstrably improves a defined preference metric over the deterministic updater/baseline. ; Model version and features are tracked. ; ML failure falls back to stated/deterministic preferences. |
+| P2-02 | Contextual bandit / advanced preference learning | 13 | P2-01 | Exploration/exploitation behavior is controlled. ; Evaluation compares it against the simpler model. ; It does not bypass hard constraints or deterministic scheduling. |
+| P2-03 | Advanced optimizer | 12 | P1-17 | A benchmark proves the improvement. ; The optimizer remains behind the same strategy interface. ; ConstraintChecker and external contracts remain unchanged. |
+| P2-04 | Advanced wait forecasting | 10 | P1-07, P1-17 | Backtesting demonstrates a statistically meaningful improvement. ; Data licensing/access is documented. ; The model cannot be a dependency for operating the planner. |
+| P2-05 | Advanced routing | 7 | P0-09, P1-17 | Routing accuracy is evaluated. ; Improvement is visible in planning metrics. ; The domain still depends only on the routing port. |
 
-### P0 estimate
+## Effort summary
 
-**Total: ~122 development hours**
+| Priority | Hours |
+|---|---:|
+| P0 — Must have | **245 h** |
+| P1 — Should have | **123 h** |
+| P2 — Stretch | **52 h** |
+| **Total** | **420 h** |
 
-### P0 Exit Gate
+## Recommended use
 
-The team can execute:
-
-```text
-Guest Profiles
-      ↓
-Group Objective
-      ↓
-Context
-      ↓
-Build Plan
-      ↓
-Check Plan
-      ↓
-Replan
-```
-
-entirely through `parkmind_core`, without LangGraph, MCP or an LLM. This follows the architecture's requirement that the core remain independently reusable from the agent, MCP, simulator and tests.
+Use this file as the compact board/backlog view. Use `ParkMind_Backlog_detailed.md` for the detailed description, rationale and sequencing.
