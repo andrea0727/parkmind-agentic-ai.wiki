@@ -1368,7 +1368,10 @@ resolve_group_preferences
 update_guest_profile
 ```
 
-**[v2.2 · C22] MCP is a transport, not the critical path.** The LangGraph nodes call the application use-cases in-process (`services/use_cases/*`). `parkmind-mcp` exposes the *same* use-cases as `data.*`, `knowledge.*` and `planner.*` tools for reuse and demonstration, and the agentic context loader ([§8.1](#81-agentic-context-loading-v22--c11)) calls the read-only tools through the same registry the MCP server publishes. Nothing in the graph's correctness depends on the MCP transport being up, and no business logic exists only behind MCP. This keeps baseline #7 intact and removes ~26 h from the path to the end-to-end gate.
+**[v2.2 · C22] MCP is a transport, not the critical path.** The LangGraph nodes call the application use-cases in-process (`services/use_cases/*`). `parkmind-mcp` exposes the *same* use-cases as `data.*`, `knowledge.*` and `planner.*` tools for reuse and demonstration, and the agentic context loader ([§8.1](#81-agentic-context-loading-v22--c11)) calls the read-only tools through the same registry the MCP server publishes. Nothing in the graph's correctness depends on the MCP transport being up, and no business logic exists only behind MCP. 
+MCP is nonetheless the published capability boundary of the system. In the demo configuration the context loader consumes data.* and knowledge.* through the MCP client (the in-process loader is the fallback), and the LLM-only baseline consumes all three namespaces through parkmind-mcp, so "same tool access" is a property of the transport rather than a claim. The planner is called in-process by the graph and exposed via planner.* for external clients.
+
+This keeps baseline #7 intact and removes ~26 h from the path to the end-to-end gate.
 
 ---
 
