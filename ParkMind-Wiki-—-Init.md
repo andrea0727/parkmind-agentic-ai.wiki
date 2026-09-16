@@ -68,7 +68,7 @@ Human approval     → every change, no exceptions
 |---|---|
 | Agentic framework | LangGraph (`interrupt`/`resume` for approval) |
 | Capability boundary | MCP — data, knowledge, planner |
-| Domain core | `parkmind_core` (hexagonal, framework-independent) |
+| Domain core | `src/parkmind/core` (hexagonal, framework-independent) |
 | State + vectors | PostgreSQL with pgvector |
 | Observability | Langfuse |
 | Data sources | ThemeParks.wiki, Queue-Times, Open-Meteo |
