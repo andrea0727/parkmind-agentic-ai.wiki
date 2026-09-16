@@ -12,6 +12,9 @@
 > listed in the traceability table in [§49](#49-mandatory-corrections--traceability). Unmarked text is
 > unchanged from v2. Section numbering is preserved; the only structural fix is that the duplicated
 > "§49" of v2 is now §49 (traceability) and §50 (final principle).
+>
+> **Review pass (2026-09-15).** The team-approved baseline was re-read for internal discrepancies; the
+> corrections are recorded as **C23** in §49 and marked `**[v2.2 · C23]**` inline. No frozen decision changed.
 
 **Use case:** AI Concierge for planning and replanning a day at a theme park (reference park: Magic Kingdom, Walt Disney World)
 **Course:** Capstone — AI Agentic Frameworks
@@ -48,7 +51,8 @@
 | 19 | Retention | `session_only` promised, checkpointer persisted state anyway | Accessibility flags referenced by id in state; raw user turns masked in traces | C19 |
 | 20 | Fairness & learning curve | Unnormalized satisfaction; "prediction error" for a deterministic updater | Satisfaction normalized by eligible set; learning curve = weight distance to persona ground truth | C20 |
 | 21 | Document hygiene | Duplicate §49, dangling links, v1 item numbers, Rise of the Resistance at Magic Kingdom | Fixed | C21 |
-| 22 | MCP and the critical path | Graph nodes reached the planner through MCP | Graph nodes call application use-cases in-process; MCP is a second transport over the same use-cases | C22 |
+| 22 | MCP and the critical path | Graph nodes reached the planner through MCP | Graph nodes call application use-cases in-process; MCP is the published capability boundary and the demo/baseline tool transport | C22 |
+| 23 | Review corrections | Resolver ran before context; rule 4 contradicted `unmet_must_do`; state held one event; no availability event; heat sensitivity unenforced; example/enum/casing mismatches | Fixed throughout, see §49 C23 | C23 |
 
 **Removed from scope to keep the change budget neutral (v2):** CP-SAT optimizer, LightGBM wait-time forecasting chain, physically separated MCP containers, Claude Desktop integration. **[v2.2 · C21]** In backlog v2.3 these survive only as *conditional* P2 items (P2-03 advanced optimizer, P2-04 advanced wait forecasting, P2-05 advanced routing), each gated on a measured limitation. Budget neutrality is recorded in [§49.1](#491-scope-and-budget-neutrality).
 
@@ -279,7 +283,7 @@ The guest model sits *between* the agent and the engine. It produces inputs. It 
              └────────────────┘
 ```
 
-Two structural differences from v1: the **Guest Model** layer is explicit, and there is a **single datastore** (Postgres with the pgvector extension) instead of Postgres + Qdrant. **[v2.2 · C22]** One difference from v2: the agentic layer reaches the capabilities through in-process application use-cases; the MCP server is a second transport over the same use-cases, not the path the graph depends on (see [§27](#27-mcp-architecture)).
+Two structural differences from v1: the **Guest Model** layer is explicit, and there is a **single datastore** (Postgres with the pgvector extension) instead of Postgres + Qdrant. **[v2.2 · C22]** One difference from v2: the agentic layer reaches the capabilities through in-process application use-cases; the MCP server is the published capability boundary over the same use-cases and the transport the demo loader and the LLM-only baseline use, but not the path the graph's correctness depends on (see [§27](#27-mcp-architecture)).
 
 ---
 
@@ -359,12 +363,12 @@ It does not answer directly with an attraction. It produces two separate structu
 {
   "party_size": 4,
   "must_do": ["TRON", "Space Mountain"],
-  "lunch_window": { "start": "12:30", "end": "13:30" },
+  "lunch_window": { "start": "2026-09-14T12:30:00-04:00", "end": "2026-09-14T13:30:00-04:00" },
   "guests": [
     { "guest_id": "g1", "role": "adult",  "pace": "balanced" },
     { "guest_id": "g2", "role": "adult",  "pace": "relaxed"  },
-    { "guest_id": "g3", "role": "child",  "sensitivities": { "intensity": "low" } },
-    { "guest_id": "g4", "role": "child",  "sensitivities": { "intensity": "low" } }
+    { "guest_id": "g3", "role": "child",  "sensitivities": { "INTENSITY": "LOW" } },
+    { "guest_id": "g4", "role": "child",  "sensitivities": { "INTENSITY": "LOW" } }
   ]
 }
 ```
@@ -375,7 +379,7 @@ It does not answer directly with an attraction. It produces two separate structu
     {
       "guest_id": "g2",
       "daily_walking_limit_minutes": 90,
-      "mobility_requirements": ["limited_walking"],
+      "mobility_requirements": ["LIMITED_WALKING"],
       "consent": true
     }
   ]
@@ -602,9 +606,12 @@ def resolve_group(
     guests: list[Guest],
     profiles: list[GuestProfile],
     accessibility: list[AccessibilityRequirements],
+    live_context: LiveContext,                    # [v2.2 · C23] eligibility needs accessibility results
     fairness: FairnessConfig,
 ) -> GroupObjective
 ```
+
+**[v2.2 · C23] Ordering.** Per-guest eligible sets depend on `check_accessibility` results, which exist only after `LOAD CONTEXT`. The resolver therefore runs **after** context loading in both graphs ([§35](#35-initial-planning-state-machine), [§36](#36-replanning-state-machine)); in replanning it is re-run so eligible sets reflect the fresh snapshot.
 
 **[v2.2 · C12]** `GroupObjective` was undefined in v2 although it is the interface between resolver, scorer, optimizer *and* event policy. Its contract is in [§33](#33-domain-contracts).
 
@@ -640,6 +647,8 @@ class AccessibilityRequirements(BaseModel):
     consent: bool
     retention_policy: Literal["session_only", "persisted"]
 ```
+
+**[v2.2 · C23]** `heat_sensitivity` is enforced by rule 9: a heat-sensitive guest is excluded from `served_guests` of any `outdoor` stop whose hour exceeds the configured temperature threshold in `LiveContext.weather`; if that leaves no served guest, the stop is not scheduled. It is never a utility penalty.
 
 **[v2.2 · C15]** `RideRestriction` is a closed enum aligned one-to-one with the park's published safety-notice taxonomy (for example `NOT_RECOMMENDED_HIGH_G_FORCE`, `NOT_RECOMMENDED_MOTION_SENSITIVITY`, `REQUIRES_TRANSFER_FROM_WHEELCHAIR`). With free strings, `check_accessibility` cannot match, matching fails closed, and every attraction is excluded.
 
@@ -840,9 +849,11 @@ It enables operations such as:
 walk_minutes(a, b)
 open_at(a, t)
 showtimes(show)
-accessible_for(a, requirements)
+eligible_by_height(a, guest)                          # static catalog metadata
 resolve_location(alias) -> node_id     # [v2.2 · C10] "near Frontierland" → frontierland
 ```
+
+**[v2.2 · C23]** ParkGraph holds only *static* eligibility metadata (height minimums, `outdoor`). Safety-notice matching is the Knowledge capability's job; the results arrive in `LiveContext.accessibility_results` and the graph never stores notices, so the fail-closed rule in [§43](#43-failure-handling) has one owner.
 
 ### Example
 
@@ -1011,6 +1022,25 @@ The checker validates **eleven** hard rules — the eight from v1, two accessibi
 11. Data freshness                                   (new in v2.2)
 ```
 
+**[v2.2 · C23] Canonical rule ids** (the values `CheckResult.violations[].rule` carries):
+
+```text
+ 1  OPENING_HOURS        stop outside attraction/park operating window, or status ≠ OPERATING
+ 2  HEIGHT               a served guest is below the attraction's height minimum
+ 3  SHOW_ARRIVAL         arrival later than show start − buffer
+ 4  MUST_DO              see semantics below
+ 5  AVOID                an avoided attraction is scheduled
+ 6  WALKING_BUDGET       party walking exceeds party_walking_budget_minutes
+ 7  LUNCH_WINDOW         no MEAL stop inside the lunch window
+ 8  DEPARTURE            last stop ends after departure_time
+ 9  ACCESSIBILITY        per-guest daily walking limit, remaining cap, rest frequency, heat exposure
+10  RIDE_RESTRICTION     a served guest has a RideRestriction the attraction's notice conflicts with,
+                         or no notice is on file (fail closed)
+11  DATA_FRESHNESS       LiveContext older than the freshness window, or age unknown
+```
+
+**[v2.2 · C23] Rule 4 semantics.** Rule 4 passes when every must-do is either scheduled or listed in `Plan.unmet_must_do` with an unavailability reason traceable to `LiveContext.statuses` (`DOWN`, `CLOSED` or `REFURBISHMENT` for the whole remaining horizon). A must-do that is missing for any other reason, or listed as unmet while `OPERATING`, is a violation. This is what makes [§21](#21-what-happens-when-the-checker-fails) consistent with the checker.
+
 Rules 9 and 10 are **not weighted**. They cannot be satisfied partially and cannot be traded against utility. Rules may still be added or removed by team decision — except 9, 10 and 11, which are safety- and integrity-bearing.
 
 **[v2.2 · C14] Rule 11 — `DATA_FRESHNESS`.** A plan is only as valid as the snapshot it was checked against. Rule 11 fails a candidate whose `LiveContext` is older than the configured freshness window for status data, and fails closed when the snapshot age is unknown. Without it, "0% closed-attraction rate" would be measured against stale data and mean nothing.
@@ -1061,12 +1091,14 @@ This avoids using the LLM as a validation mechanism.
 
 **[v2.2 · C18] Repair moves are named and bounded.** For a greedy optimizer, "encode the violation" means one of a fixed set of deterministic moves, selected by rule id:
 
-| Violation | Repair move |
+| Rule id | Repair move |
 |---|---|
 | `SHOW_ARRIVAL`, `LUNCH_WINDOW`, `DEPARTURE` | Pin the fixed-window stop and re-insert the neighbours |
-| `MUST_DO` | Force-insert the must-do at its best feasible slot before optional stops |
-| `CLOSED`, `RIDE_RESTRICTION`, `AVOID` | Forbid the node and re-solve |
-| `WALKING_BUDGET`, `ACCESSIBILITY_WALK`, `REST` | Drop the lowest-utility optional stop / insert a rest stop |
+| `MUST_DO` | Force-insert the must-do at its best feasible slot before optional stops; if unavailable for the whole horizon, move it to `unmet_must_do` |
+| `OPENING_HOURS`, `AVOID` | Forbid the node and re-solve |
+| `HEIGHT`, `RIDE_RESTRICTION` | Remove the guest from `served_guests`; if none remain, forbid the node and re-solve |
+| `WALKING_BUDGET`, `ACCESSIBILITY` | Drop the lowest-utility optional stop, or insert a REST stop, whichever the violation names |
+| `DATA_FRESHNESS` | **Not a planner move.** The graph reloads `LiveContext` and re-checks once; if still stale, the run fails closed with an explicit stale-data result **[v2.2 · C23]** |
 
 The loop is capped. **A must-do that is unavailable for the whole horizon is not an infeasible plan**: the planner returns a valid plan with the attraction listed in `Plan.unmet_must_do` and the explanation says so. "No valid plan" is reserved for genuinely infeasible constraint sets.
 
@@ -1205,6 +1237,7 @@ It looks for events such as:
 
 ```text
 ATTRACTION_DOWN
+ATTRACTION_AVAILABLE      [v2.2 · C23] status returns to OPERATING
 WAIT_SPIKE
 RAIN_INCOMING
 BEHIND_SCHEDULE
@@ -1261,6 +1294,18 @@ requires_replan
 In v2 the threshold is **profile-aware**: the same 35-minute spike is significant for a guest with low `queue_tolerance` and may be ignorable for a maximizer. Severity stays rule-based; the threshold is read from the `GroupObjective`, where it is derived from the most sensitive guest ([§11](#11-group-preference-resolution)).
 
 **[v2.2 · C10]** For `source = user`, a confidence below the configured threshold, or an event type that would adjust a hard constraint (`GUEST_FATIGUE` for a guest with an accessibility limit), triggers a confirmation interrupt before the policy runs. The LLM's confidence is an input to that gate; it never sets `requires_replan`.
+
+**[v2.2 · C23] Deterministic effects per type.** `EventPolicy` maps each type to a bounded effect on typed state, never to free-form edits:
+
+| Type | Effect | Default severity |
+|---|---|---|
+| `ATTRACTION_DOWN` | Forbid node for the horizon | HIGH if in plan or must-do, else LOW |
+| `ATTRACTION_AVAILABLE` | Lift the forbid | MEDIUM if in `unmet_must_do`, else LOW (no replan) |
+| `WAIT_SPIKE` | Re-forecast the node | MEDIUM if `delta_minutes ≥ event_thresholds.queue_spike` |
+| `RAIN_INCOMING` | Penalize `outdoor` stops in the affected hours | MEDIUM if an outdoor stop falls in the window |
+| `BEHIND_SCHEDULE` | Replan from `execution_state.as_of` | MEDIUM if `minutes_behind ≥ threshold` |
+| `GUEST_FATIGUE` | Set `execution_state.remaining_walking_cap_minutes[guest_id]` (confirmed via interrupt) and force a REST stop next | MEDIUM |
+| `PARTY_RELOCATED` | Applied to `execution_state.current_location_node_id` **before** policy; not a trigger by itself | LOW |
 
 ---
 
@@ -1368,10 +1413,9 @@ resolve_group_preferences
 update_guest_profile
 ```
 
-**[v2.2 · C22] MCP is a transport, not the critical path.** The LangGraph nodes call the application use-cases in-process (`services/use_cases/*`). `parkmind-mcp` exposes the *same* use-cases as `data.*`, `knowledge.*` and `planner.*` tools for reuse and demonstration, and the agentic context loader ([§8.1](#81-agentic-context-loading-v22--c11)) calls the read-only tools through the same registry the MCP server publishes. Nothing in the graph's correctness depends on the MCP transport being up, and no business logic exists only behind MCP. 
-MCP is nonetheless the published capability boundary of the system. In the demo configuration the context loader consumes data.* and knowledge.* through the MCP client (the in-process loader is the fallback), and the LLM-only baseline consumes all three namespaces through parkmind-mcp, so "same tool access" is a property of the transport rather than a claim. The planner is called in-process by the graph and exposed via planner.* for external clients.
+**[v2.2 · C22] MCP is a transport, not the critical path.** The LangGraph nodes call the application use-cases in-process (`services/use_cases/*`). `parkmind-mcp` exposes the *same* use-cases as `data.*`, `knowledge.*` and `planner.*` tools for reuse and demonstration, and the agentic context loader ([§8.1](#81-agentic-context-loading-v22--c11)) calls the read-only tools through the same registry the MCP server publishes. Nothing in the graph's correctness depends on the MCP transport being up, and no business logic exists only behind MCP. This keeps baseline #7 intact and removes ~26 h from the path to the end-to-end gate.
 
-This keeps baseline #7 intact and removes ~26 h from the path to the end-to-end gate.
+**[v2.2 · C23] What MCP is responsible for.** MCP is the **published capability boundary** of the system: the one place ParkMind's capabilities exist as typed, discoverable, provenance-carrying tools independent of the concierge graph. In the demo configuration the context loader consumes `data.*` and `knowledge.*` **through the MCP client** (the in-process loader is the fallback, selected by configuration through the same port), and the LLM-only baseline ([§44](#44-evaluation)) consumes all three namespaces through `parkmind-mcp`, so "same tool access" is a property of the transport rather than a claim. The graph calls the planner in-process; `planner.*` exists for external clients. No MCP tool can activate or mutate the active plan — activation exists only on the approval path.
 
 ---
 
@@ -1585,7 +1629,7 @@ RideRestriction    = Literal[                      # one-to-one with published s
     "NOT_RECOMMENDED_BACK_NECK",
     "NOT_RECOMMENDED_EXPECTANT",
     "REQUIRES_TRANSFER_FROM_WHEELCHAIR",
-    "NO_SERVICE_ANIMALS",
+    "USES_SERVICE_ANIMAL",        # guest side; the attraction side lives in the notice corpus
 ]
 EventSource        = Literal["monitor", "user"]
 ```
@@ -1683,7 +1727,7 @@ class FairnessConfig(BaseModel):
 class GroupObjective(BaseModel):
     objective_version: str
     weights: dict[str, float]                       # scorer coefficients (λq, λw, λr, λc, λf, affinity weights)
-    per_guest_eligible: dict[str, list[str]]        # guest_id → attraction ids allowed by rules 2, 9, 10
+    per_guest_eligible: dict[str, list[str]]        # guest_id → attraction ids allowed by rules 2 and 10 (from LiveContext)
     hard_constraints: HardConstraintSet             # union over guests
     fairness: FairnessConfig
     event_thresholds: EventThresholds               # queue spike / walking overrun; most-sensitive guest
@@ -1716,7 +1760,7 @@ class LiveContext(BaseModel):
     statuses: dict[str, AttractionStatus]
     showtimes: dict[str, list[datetime]]
     weather: list[WeatherHour]
-    accessibility_results: dict[tuple[str, str], AccessibilityCheck]   # (attraction_id, guest_id)
+    accessibility_results: list[AccessibilityCheck]  # each carries attraction_id, guest_id, eligible, conflicting_requirement  [C23: tuple keys do not serialize]
     coverage: CoverageReport                        # which required lookups are present; drives fallback
     tool_trace: list[ToolCall]                      # which tools the loader chose, and why
 ```
@@ -1760,6 +1804,8 @@ class PlanExecutionState(BaseModel):
     current_location_node_id: str | None
     as_of: datetime
     walking_minutes_consumed: dict[str, float]      # per guest
+    remaining_walking_cap_minutes: dict[str, float] # [v2.2 · C23] per guest; set by EventPolicy on confirmed
+                                                    # GUEST_FATIGUE; never exceeds daily limit − consumed
 ```
 
 Feeds `BEHIND_SCHEDULE` detection, replanner stop-preservation and the simulator.
@@ -1771,6 +1817,7 @@ class Event(BaseModel):
     event_id: str                                   # idempotency key across sources
     type: Literal[
         "ATTRACTION_DOWN",
+        "ATTRACTION_AVAILABLE",     # [v2.2 · C23] status back to OPERATING
         "WAIT_SPIKE",
         "RAIN_INCOMING",
         "BEHIND_SCHEDULE",
@@ -1781,11 +1828,16 @@ class Event(BaseModel):
     attraction_id: str | None
     guest_id: str | None
     location_node_id: str | None
+    delta_minutes: float | None                     # [v2.2 · C23] WAIT_SPIKE
+    minutes_behind: float | None                    # [v2.2 · C23] BEHIND_SCHEDULE
+    affected_hours: list[datetime] | None           # [v2.2 · C23] RAIN_INCOMING
     severity: Literal["LOW", "MEDIUM", "HIGH"]      # set by EventPolicy only
     confidence: float
     timestamp: datetime
     requires_replan: bool                           # set by EventPolicy only
 ```
+
+Type-specific fields are typed optionals rather than a free `dict`, so the policy and the metrics engine read them without parsing.
 
 ## Proposal *(revised in v2.2)* **[C18]**
 
@@ -1820,7 +1872,7 @@ class Provenance(BaseModel):
     weight_provenance: dict[str, Literal["stated", "learned", "default"]]
 ```
 
-This is the metadata list of [§42](#42-observability), made into a contract so a plan can answer "where did this number come from?" without the LLM's memory.
+This is the decision-provenance subset of the trace metadata in [§42](#42-observability), made into a contract so a plan can answer "where did this number come from?" without the LLM's memory. **[v2.2 · C23]** Run identifiers (`thread_id`, `plan_id`, `event_id`) are trace metadata, not provenance; they live on the run, not on the plan.
 
 ---
 
@@ -1845,15 +1897,15 @@ class ParkMindState(TypedDict):
     current_plan: Plan | None
     candidate_plan: Plan | None
 
-    event: Event | None
-    event_confirmation: Literal["pending", "confirmed", "dismissed"] | None   # [v2.2 · C10]
+    events: list[Event]                              # [v2.2 · C23] a report can yield several typed events
+    event_confirmation: Literal["PENDING", "CONFIRMED", "DISMISSED"] | None   # [v2.2 · C10]
 
     check_result: CheckResult | None
     diff: PlanDiff | None
 
     proposal: Proposal | None
 
-    approval: Literal["pending", "approved", "rejected", "edited"] | None
+    approval: Literal["PENDING", "APPROVED", "REJECTED", "EDITED"] | None   # [v2.2 · C23] same casing as Proposal
     rejection_reason: RejectionReason | None
 
     provenance: list[Provenance]
@@ -1885,10 +1937,10 @@ VALIDATE CONSTRAINTS
   ├── invalid → ELICIT
   │
   ▼
-RESOLVE GROUP OBJECTIVE
+LOAD CONTEXT  (agentic loader → coverage check → deterministic fallback)   [v2.2 · C11]
   │
   ▼
-LOAD CONTEXT  (agentic loader → coverage check → deterministic fallback)   [v2.2 · C11]
+RESOLVE GROUP OBJECTIVE  (needs LiveContext.accessibility_results)          [v2.2 · C23]
   │
   ▼
 BUILD PLAN
@@ -1940,14 +1992,20 @@ CONFIRM  (interrupt if low confidence or hard-constraint-adjacent)
   ├── dismissed → END                     │
   │                                       │
   ▼                                       ▼
-EVENT POLICY  (profile-aware thresholds; sets severity + requires_replan)
+APPLY EXECUTION UPDATES  (PARTY_RELOCATED → execution_state; dedupe by event_id)   [v2.2 · C23]
   │
-  ├── insignificant → IGNORE
+  ▼
+EVENT POLICY  (per event; profile-aware thresholds; sets severity + requires_replan)
+  │
+  ├── no event requires replan → IGNORE
   │
   ├── proposal pending → SUPERSEDE pending proposal         [v2.2 · C18]
   │
   ▼
 LOAD CONTEXT
+  │
+  ▼
+RESOLVE GROUP OBJECTIVE  (re-run: eligible sets from the fresh context)   [v2.2 · C23]
   │
   ▼
 REPLAN  (from current plan + execution state)
@@ -1976,7 +2034,7 @@ INTERRUPT
   └── REJECT → LOG REASON → UPDATE PREFERENCES → KEEP CURRENT PLAN
 ```
 
-The replanning graph runs on the party's thread; a run in progress when a new event arrives is superseded, never queued.
+The replanning graph runs on the party's thread; a run in progress when a new event arrives is superseded, never queued. **[v2.2 · C23]** The `constraint change → ELICIT` branch ends the replanning run and starts the initial-planning graph on the same thread from `ELICIT` with the current plan as `current_plan`; a plan produced that way still requires approval.
 
 ---
 
@@ -2125,12 +2183,15 @@ Same park, same day, same weather, same hard constraints. Only the profiles diff
 ```
 
 ```text
-Jaccard distance over stop sets: 0.89   (only "Lunch" in common)
-Order distance over common stops: N/A   (1 common stop < minimum of 3)
-Personalization Lift:            0.89   (combination rule in §45)
+Stop sets (ATTRACTION + SHOW only; MEAL/REST excluded per §45):
+  A = {Small World, Jungle Cruise, Haunted Mansion, Character Meet}
+  B = {TRON, Space Mountain, Big Thunder, Seven Dwarfs Mine Train}
+Jaccard distance over stop sets: 1.00   (0 common stops)
+Order distance over common stops: N/A   (0 common stops < minimum of 3)
+Personalization Lift:            1.00   (combination rule in §45)
 ```
 
-**[v2.2 · C16]** v2's example reported an order correlation of 0.11 over a single common stop, which is undefined. The combination rule now makes the two components consistent.
+**[v2.2 · C16, C23]** v2's example reported an order correlation of 0.11 over a single common stop, which is undefined, and counted "Lunch" as a common stop although MEAL stops are excluded from the metric. The example now follows the definition exactly.
 
 If Profile A and Profile B produced nearly the same plan, this number would show it immediately — there would be no real personalization, regardless of what the presentation claims. This is the single most important measurement in the project and it is why [§45](#45-metrics) defines it operationally rather than leaving it as an open question.
 
@@ -2198,7 +2259,7 @@ Checker:
 PASS
 ```
 
-If TRON later reopens, that availability change becomes a new event and may trigger another replan. A currently unavailable attraction is never treated as an active stop in a validated plan.
+If TRON later reopens, the monitor emits `ATTRACTION_AVAILABLE` **[v2.2 · C23]**; because TRON is a must-do it is MEDIUM and may trigger another replan. A currently unavailable attraction is never treated as an active stop in a validated plan.
 
 Proposal:
 
@@ -2242,8 +2303,9 @@ I won't change his 90-minute limit. OK?
 ### Policy
 
 ```text
-GUEST_FATIGUE   → MEDIUM, requires_replan (insert REST stop; tighten remaining walking)
-PARTY_RELOCATED → LOW on its own; execution_state.current_location = frontierland
+PARTY_RELOCATED → applied first: execution_state.current_location_node_id = frontierland (LOW, no trigger)
+GUEST_FATIGUE   → MEDIUM, requires_replan; execution_state.remaining_walking_cap_minutes[g2] = 40
+                  (confirmed; daily limit 90 untouched); force REST stop next
 BEHIND_SCHEDULE → derived deterministically from execution state vs plan (+18 min) → MEDIUM
 ```
 
@@ -2326,7 +2388,7 @@ graph run
   └── proposal
 ```
 
-Metadata (this list is the `Provenance` contract of [§33](#33-domain-contracts)):
+Metadata (a superset of the `Provenance` contract of [§33](#33-domain-contracts): run identifiers are added at trace time **[v2.2 · C23]**):
 
 ```text
 thread_id
@@ -2442,7 +2504,7 @@ A single hosted LLM with the same tool access and the same prompt, asked to prod
 
 This baseline exists to answer the central defence question — *why not just use ChatGPT or Gemini?* — with measurements rather than assertions. Expected failure modes we intend to quantify: hard-constraint violations, accessibility violations, non-reproducibility across identical runs, and near-identical plans for opposing profiles (low personalization lift).
 
-**Fairness protocol:** the baseline receives the same guest information, park state, weather/context, available data tools, time horizon and output requirements as ParkMind. It does not receive the deterministic optimizer, Guest Preference Model, or constraint gate during generation. Its generated itinerary is then evaluated **post hoc with the same constraint checker and evaluation metrics** used for ParkMind. **[v2.2 · C10, C17]** The baseline also receives the same read-only tools the agentic loader may call (including `check_accessibility`, which is a data tool), the same event descriptions as text — including user reports — and a replanning turn per event. Temperature and model version are pinned.
+**Fairness protocol:** the baseline receives the same guest information, park state, weather/context, available data tools, time horizon and output requirements as ParkMind. It does not receive the deterministic optimizer, Guest Preference Model, or constraint gate during generation. Its generated itinerary is then evaluated **post hoc with the same constraint checker and evaluation metrics** used for ParkMind. **[v2.2 · C10, C17]** The baseline also receives the same read-only tools the agentic loader may call (including `check_accessibility`, which is a data tool), the same event descriptions as text — including user reports — and a replanning turn per event. Temperature and model version are pinned. **[v2.2 · C23]** Tool access is provided through `parkmind-mcp`, so the baseline and ParkMind call byte-identical tools.
 
 ### ParkMind
 
@@ -2486,7 +2548,7 @@ Does actual behavior match what the guest declared? Measured as `|value − stat
 
 Two components **[v2.2 · C16]**:
 
-- `J` = Jaccard distance over the stop sets (attraction stops only; MEAL/REST excluded).
+- `J` = Jaccard distance over the stop sets (`ATTRACTION` and `SHOW` stops; `MEAL`/`REST` excluded) **[C23: SHOW stated explicitly]**.
 - `O` = normalized Kendall-tau distance over the order of common stops, computed only when the number of common stops ≥ 3; otherwise `O = N/A`.
 
 Combination: `Lift = J` when `O` is N/A; otherwise `Lift = 0.7·J + 0.3·O`. Reported per profile pair, always with both components shown. **Reported for two pair classes**: *opposing* profiles (expected high — a sanity check) and *similar* profiles (the credible number; a system that only differentiates caricatures has not personalized).
@@ -2682,7 +2744,8 @@ This section records only the corrections considered necessary before implementa
 | **C19** | `session_only` promised while the checkpointer persisted `accessibility` in state. | `accessibility_ref` in state, flags loaded per run from a session store; user turns masked in traces. | The privacy promise was false in practice. |
 | **C20** | Unnormalized per-guest satisfaction; "prediction error" for a deterministic updater. | Satisfaction over each guest's eligible set; learning curve = weight distance to persona ground truth; party-moves-together assumption stated. | Structural ineligibility is not unfairness; the curve must measure something that exists. |
 | **C21** | Duplicate §49; dangling "§49 budget neutrality" link; v1 P2 item numbers; Rise of the Resistance at Magic Kingdom; pgvector vs in-memory knowledge undecided; snapshots without raw payload. | Renumbered; §49.1 written; v2.3 item numbers; Seven Dwarfs Mine Train; `KnowledgeStore` port with two adapters (ADR decides); raw jsonb payload in snapshots. | Source-of-truth hygiene. |
-| **C22** | Graph nodes reached the planner through MCP. | Graph nodes call use-cases in-process; MCP is a second transport over the same use-cases; import-boundary check in CI. | Removes ~26 h from the critical path and makes baseline #6 enforceable. |
+| **C22** | Graph nodes reached the planner through MCP. | Graph nodes call use-cases in-process; MCP is the published capability boundary and the demo/baseline tool transport; import-boundary check in CI. | Removes ~26 h from the critical path and makes baseline #6 enforceable without making MCP optional. |
+| **C23** | Review of the approved v2.2: resolver ran before context; rule 4 contradicted `unmet_must_do`; state held one `Event`; no availability event; event payload fields missing; `GUEST_FATIGUE` effect undefined; repair table incomplete; `heat_sensitivity` unenforced; §38 counted an excluded MEAL stop; `NO_SERVICE_ANIMALS` on the wrong side; tuple keys; casing; pre-C15 examples; §42 vs `Provenance`; ParkGraph implied it held notices; MCP wording. | `LOAD CONTEXT → RESOLVE GROUP`; rule-4 semantics; canonical rule ids and a full repair table; `events: list[Event]`; `ATTRACTION_AVAILABLE`; typed event fields; `remaining_walking_cap_minutes`; heat under rule 9; §38 recomputed (Lift 1.00); `USES_SERVICE_ANIMAL`; serializable `accessibility_results`; upper-case statuses; examples aligned; provenance vs trace metadata; ParkGraph static-only; MCP responsibility stated. | Each would have produced wrong or ambiguous code if implemented as written. |
 
 ## 49.1 Scope and budget neutrality **[v2.2 · C21]**
 
