@@ -76,4 +76,4 @@
 
 ## Recommended use
 
-Use this file as the compact board/backlog view. Use `ParkMind_Backlog_detailed.md` for the detailed description, rationale and sequencing.
+Use this file as the compact board/backlog view. Use **[Architecture v1](Architecture-v1)** for the detailed description, rationale and sequencing.
