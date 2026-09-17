@@ -1,4 +1,4 @@
-# ParkMind — Implementation Backlog v2.3
+# ParkMind — Implementation Backlog
 
 **Basis:** ParkMind Architecture v2.2 (Working Baseline)
 **Supersedes:** Backlog v2.2
