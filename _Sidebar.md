@@ -2,6 +2,7 @@
 
 - [[ParkMind Wiki — Init]]
 - [[Prioritized Backlog]]
+- [[Detailed Backlog]]
 - [[Sprint Planning]]
 - [[Scope]]
 - [[Proposed System Architecture V1]]
