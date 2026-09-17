@@ -33,8 +33,8 @@ Capstone project — AI Agentic Frameworks.
 | Version | Status | Summary |
 |---|---|---|
 | **[Architecture v1](Architecture-v1)** | 🔒 Frozen | First complete architecture proposal. Deterministic planning core, constraint gate, human-in-the-loop approval, MCP capability boundary, event-driven replanning. |
-| **[Architecture v2](Architecture-v2)** | ✅ Active | Current working baseline. Adds a first-class guest model, group preference resolution, accessibility as a hard constraint, user-centered metrics, a redirected ML scope, and an LLM-only comparison baseline. |
-| **[Architecture v2.2](Architecture-v2.2)** | PENDING FOR APPROVAL| Enhace capabilities for the LLM. |
+| **[Architecture v2](Architecture-v2)** | 🔒 Frozen | Current working baseline. Adds a first-class guest model, group preference resolution, accessibility as a hard constraint, user-centered metrics, a redirected ML scope, and an LLM-only comparison baseline. |
+| **[Architecture v2.2](Architecture-v2.2)** | ✅ Active| Enhace capabilities for the LLM. |
 
 ---
 
