@@ -76,4 +76,4 @@
 
 ## Recommended use
 
-Use this file as the compact board/backlog view. Use **[Architecture v1](Architecture-v1)** for the detailed description, rationale and sequencing.
+Use this file as the compact board/backlog view. Use [Detailed Backlog](https://github.com/andrea0727/parkmind-agentic-ai/wiki/Detailed-Backlog) for the detailed description, rationale and sequencing.
