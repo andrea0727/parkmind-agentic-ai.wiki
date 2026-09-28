@@ -1,4 +1,4 @@
-# ParkMind — Implementation Backlog
+# ParkMind — Implementation Backlog v2.3
 
 **Basis:** ParkMind Architecture v2.2 (Working Baseline)
 **Supersedes:** Backlog v2.2
@@ -7,6 +7,15 @@
 > **Estimation note:** code-assistants reduce repetitive implementation effort substantially, but they do not remove the need for architectural decisions, provider/API validation, debugging, integration testing, evaluation design or safety review. Complex core logic therefore receives a smaller reduction than boilerplate-heavy work.
 
 > **Review pass (2026-09-15).** Reconciled with architecture C23; affected items carry `**[v2.3 · C23]**`. No estimate changed.
+
+> **Review pass (2026-09-24).** One Done-when bullet added to P0-35, from the PR #57 (P0-12) review: the `session_only` accessibility store is process-local, so the API layer must own the multi-worker answer. It is marked `**[v2.3 · decided 2026-09-24]**`. No estimate changed.
+
+> **Review pass (2026-09-27, agreed 2026-09-28).** P0-17..P0-35 reconciled with the code on `main` (P0-07..P0-12) and the reviews of PRs #61, #62 and #63. New item **P0-26a** (split from P0-26 and sequenced before P0-16). Changed descriptions, dependency lines and Done-when bullets end with `**[2026-09-28]**`. No total changed: P0-26's 7 h is split into P0-26a (4 h) and P0-26 (3 h).
+>
+> **Pending decisions** (named explicitly in the items that depend on them):
+> - **Per-attraction operating windows.** Meet-and-greets are open for a window (e.g. 09:00–17:30), but §33 has no per-attraction hours and `LiveContext.showtimes` holds instants only. Needs an ADR and a §49 entry.
+> - **Per-reading freshness.** ThemeParks `lastUpdated` can be months old, but `WaitEstimate` has no timestamp, so a stale reading looks current. Needs an ADR and a §49 entry.
+> - **`Event` contract fix** (P0-05 follow-up). `EventType` lacks `ATTRACTION_AVAILABLE`; `delta_minutes` / `minutes_behind` are `int` (§33: `float`); `affected_hours` is a float (§33: `list[datetime]`).
 
 > **How changes are flagged (v2.3).** Items changed from v2.2 carry `**[v2.3]**` in their title with the architecture traceability reference (C10–C22). Estimates changed are shown as `old → new`. Item IDs are **stable**: P0-24..27 (MCP) keep their numbers even though they move later in the sequence (§18). New items are P1-22 and P1-23. The duplicated "Section 20" of v2.2 is collapsed into a single reconciled table.
 
@@ -370,6 +379,28 @@ Implement accessibility/safety requirements as a separate domain object and ensu
 
 ---
 
+## P0-26a — KnowledgeStore port and `check_accessibility` **[2026-09-28]**
+
+**Estimate:** 4 h
+
+**Description**
+
+Split from P0-26 and sequenced before P0-16: eligibility (rules 2, 9 and 10), `GroupObjective.per_guest_eligible` (P0-16), rule 10 in the ConstraintChecker (P0-20) and the accessibility part of the context coverage report (P0-30) all need `check_accessibility`, which P0-26 only delivered after the MCP work. Implement the `KnowledgeStore` port, a versioned corpus of the park's published safety notices with an in-memory adapter, and `check_accessibility`, which matches a guest's `RideRestriction` and `MobilityRequirement` flags against an attraction's notices and fails closed (Architecture §12, §20 rule 10, §43). Semantic search, the pgvector adapter and the MCP tools stay in P0-26.
+
+**Dependencies:** P0-03, P0-12. Must be done before P0-16.
+
+**Done when**
+
+- `KnowledgeStore` is a port in `services/ports/`; adapters live in `services/clients/`; the core never imports an adapter.
+- The notice corpus is versioned and reports its coverage over the curated attraction catalog.
+- `check_accessibility` returns a typed `AccessibilityCheck` (eligible, conflicting requirement) plus provenance (corpus version).
+- An attraction with no notice on file returns *not eligible* (fail closed) (test).
+- Matching uses the closed `RideRestriction` / `MobilityRequirement` enums only, never free text or a medical inference (§12) (test).
+- No `AccessibilityRequirements` value is written to any table, log or trace by this code path (C19) (test).
+- Fixture-based tests run offline.
+
+---
+
 ## P0-16 — GroupPreferenceResolver **[v2.3 · C12, C20, C23]**
 
 **Estimate:** 8 h
@@ -399,7 +430,9 @@ Combine individual profiles into a `GroupObjective` while retaining per-guest ha
 
 Convert the `GroupObjective` and attraction metadata into deterministic utility values. Per-guest satisfaction is computed over each guest's eligible set.
 
-**Dependencies:** P0-13, P0-16
+Per-guest eligible sets come from the hard rules 2, 9 and 10, so the scorer needs `check_accessibility` results from P0-26a. **[2026-09-28]**
+
+**Dependencies:** P0-13, P0-16, P0-26a **[2026-09-28]**
 
 **Done when**
 
@@ -421,7 +454,9 @@ Convert the `GroupObjective` and attraction metadata into deterministic utility 
 
 Implement a forecast strategy interface with API forecast and historical-profile fallback hooks.
 
-**Dependencies:** P0-07, P0-11, P0-13
+The API strategy can start from the per-entity `forecast` field ThemeParks already returns in `/live` (not parsed yet; verify its shape against the live API first). Until enough snapshots exist to build historical profiles, the fallback is the most recent valid snapshot (`latest_valid_snapshot`, P0-11): the §43 "recent cached snapshot" step. **[2026-09-28]**
+
+**Dependencies:** P0-07, P0-11, P0-13. Pending decision: per-reading freshness **[2026-09-28]**
 
 **Done when**
 
@@ -429,6 +464,9 @@ Implement a forecast strategy interface with API forecast and historical-profile
 - The selected strategy is recorded in provenance.
 - API failure can fall back to the available historical strategy.
 - Forecast output is deterministic for fixture inputs.
+- When no historical profile exists, the fallback is the latest valid snapshot (P0-11), and provenance records it. **[2026-09-28]**
+- A reading older than the freshness window is never used as a current forecast (test). **[2026-09-28]**
+- `now` is passed in as a parameter; the component never reads the system clock. **[2026-09-28]**
 
 ---
 
@@ -440,7 +478,9 @@ Implement a forecast strategy interface with API forecast and historical-profile
 
 Implement the MVP optimizer for attraction sequencing, fixed windows (shows, meals, rest stops), walking, wait estimates, utility and remaining time. Rest stops are inserted per `rest_frequency_minutes`.
 
-**Dependencies:** P0-13, P0-17, P0-18
+MEAL stops are placed at restaurant nodes: the 23 ThemeParks RESTAURANT entities are already mapped to internal ids (P0-10) and become ParkGraph nodes in P0-13. REST insertion reads each guest's `rest_frequency_minutes` from `AccessibilityRequirements`, loaded per run from the SessionStore and never from graph state (C19). **[2026-09-28]**
+
+**Dependencies:** P0-13, P0-17, P0-18. Pending decision: per-attraction operating windows **[2026-09-28]**
 
 **Done when**
 
@@ -450,6 +490,10 @@ Implement the MVP optimizer for attraction sequencing, fixed windows (shows, mea
 - Plans are reproducible for identical inputs.
 - The optimizer exposes its selected objective value.
 - The implementation does not import LangGraph, MCP or FastAPI.
+- The party moves together (C20): a guest's walking is the party's walking in every walking computation. **[2026-09-28]**
+- A walk with no known route is never silently estimated: it is flagged, or the stop is not inserted (test). **[2026-09-28]**
+- A meet-and-greet is never scheduled outside its operating window (needs the per-attraction operating-window decision). **[2026-09-28]**
+- `now` is passed in as a parameter; the component never reads the system clock. **[2026-09-28]**
 
 ---
 
@@ -475,7 +519,7 @@ Implement the hard validation gate for:
 
 **[C23] Rule 4 semantics:** passes when every must-do is scheduled or listed in `unmet_must_do` with an unavailability reason traceable to `LiveContext.statuses` for the whole remaining horizon; anything else is a violation.
 
-**Dependencies:** P0-13, P0-15, P0-19
+**Dependencies:** P0-15, P0-26a. P0-13 and P0-19 for integration tests only: the checker consumes a `Plan` and can be built and unit-tested before them **[2026-09-28]**
 
 **Done when**
 
@@ -487,6 +531,13 @@ Implement the hard validation gate for:
 - A plan violating a guest-specific limit fails validation.
 - A plan with a must-do in `unmet_must_do` passes rule 4 only when the attraction is unavailable for the whole horizon; an `OPERATING` attraction listed as unmet fails (test) **[C23]**.
 - A heat-sensitive guest is not in `served_guests` of an outdoor stop above the temperature threshold (test) **[C23]**.
+- Rule 11 age is measured at check time from a `now` parameter, never from plan stops (test: a snapshot 7 h old at `now` fails even if the plan's first stop is early). **[2026-09-28]**
+- A closed, down or under-refurbishment attraction **or show** fails rule 1 `OPENING_HOURS` (C23 canonical id), not `DATA_FRESHNESS`, because the rule id selects the §21 repair move (test). **[2026-09-28]**
+- An ATTRACTION or SHOW stop whose attraction metadata is missing fails closed for height and heat (test). **[2026-09-28]**
+- Rule 10 applies only to ATTRACTION and SHOW stops; MEAL and REST stops never require a safety notice (test). **[2026-09-28]**
+- Rule 3 enforces the §21 arrival buffer (arrival ≤ show start − 5 min), and a SHOW stop with no showtimes on file fails closed (test). **[2026-09-28]**
+- The party moves together (C20): a guest's daily walking is the party's total, and `remaining_walking_cap_minutes` is enforced (test). **[2026-09-28]**
+- The freshness window and the heat threshold are configuration, not hard-coded constants (§12, §20). **[2026-09-28]**
 
 ---
 
@@ -498,7 +549,9 @@ Implement the hard validation gate for:
 
 Create the deterministic cycle that sends failed plans back to the planner using the **repair-move table of Architecture §21**, one move per rule id. A must-do unavailable for the whole horizon yields a valid plan with `unmet_must_do`, not a failure. **[C23]** `DATA_FRESHNESS` is not a planner move: the graph reloads `LiveContext` and re-checks once, then fails closed; the optimizer never sees rule 11.
 
-**Dependencies:** P0-19, P0-20
+Rule ids must be the canonical ones from P0-20: a closed attraction is `OPENING_HOURS` (forbid the node and re-solve), never `DATA_FRESHNESS`. The `DATA_FRESHNESS` reload reuses P0-11 (`latest_valid_snapshot`, or a fresh collection). **[2026-09-28]**
+
+**Dependencies:** P0-11, P0-19, P0-20 **[2026-09-28]**
 
 **Done when**
 
@@ -517,6 +570,8 @@ Create the deterministic cycle that sends failed plans back to the planner using
 **Description**
 
 Compare two plan versions and identify added, removed, moved and time-shifted stops.
+
+Use the §33 `PlanDiff` fields: added → `stops_added`, removed → `stops_removed`, moved → `stops_reordered`, time-shifted → `stops_modified`; no new fields. **[2026-09-28]**
 
 **Dependencies:** P0-19
 
@@ -537,7 +592,9 @@ Compare two plan versions and identify added, removed, moved and time-shifted st
 
 Re-optimize from an approved/current plan plus `PlanExecutionState`, event, remaining constraints and current context. Minimize unnecessary plan changes; start from the party's current location.
 
-**Dependencies:** P0-19, P0-20, P0-22
+A replan produces a new plan with a new `plan_id` (not a new `version` of the same id), because `Proposal` references `plan_id` alone (P0-12). Execution state is already persisted by `ExecutionStateRepository` (P0-12); the starting point `current_location_node_id` is a ParkGraph land/location node (P0-13). **[2026-09-28]**
+
+**Dependencies:** P0-13, P0-19, P0-20, P0-22 **[2026-09-28]**
 
 **Done when**
 
@@ -583,7 +640,7 @@ Create the single `parkmind-mcp` server with namespaces/capability groups `data.
 
 Expose `get_live_waits`, `get_attraction_status`, `get_schedule`, `get_showtimes`, `get_weather`, `get_walking_time`, `get_attraction_info`.
 
-**Dependencies:** P0-07, P0-08, P0-09, P0-24
+**Dependencies:** P0-07, P0-08, P0-09, P0-11, P0-24 **[2026-09-28]**
 
 **Done when**
 
@@ -591,26 +648,30 @@ Expose `get_live_waits`, `get_attraction_status`, `get_schedule`, `get_showtimes
 - Responses include provenance where relevant.
 - Fixtures allow offline integration tests.
 - Provider-specific response formats do not leak through the MCP contract.
+- `get_showtimes` returns scheduled performances only: availability windows (provider type `Operating`, e.g. meet-and-greets) and separately ticketed events (`Special Ticketed Event`) are never returned as showtimes (test). **[2026-09-28]**
+- `get_walking_time` marks a route as estimated or unknown instead of returning a silent default (test). **[2026-09-28]**
+- Responses based on live data carry the snapshot id and its age (P0-11). **[2026-09-28]**
 
 ---
 
-## P0-26 — Knowledge MCP MVP **[v2.3 · C21]**
+## P0-26 — Knowledge MCP MVP: semantic search and MCP exposure **[v2.3 · C21]**
 
-**Estimate:** 7 h
+**Estimate:** 7 h → 3 h **[2026-09-28]**
 
 **Description**
 
-Implement semantic retrieval for policies, attraction descriptions, accessibility information and FAQs behind a `KnowledgeStore` port with a pgvector adapter and an in-memory adapter (fixtures/tests). `check_accessibility` matches `RideRestriction` enums against the versioned notice corpus and fails closed.
+Implement semantic retrieval for policies, attraction descriptions, accessibility information and FAQs on the `KnowledgeStore` port, with a pgvector adapter, and expose the knowledge capabilities as MCP tools (`search_policies`, `find_similar_attractions`, `check_accessibility`). The `KnowledgeStore` port, the safety-notice corpus and `check_accessibility` itself are built earlier in P0-26a, because eligibility, rule 10 and context coverage need them before the MCP work. **[2026-09-28]**
 
-**Dependencies:** P0-03, P0-12, P0-24
+**Dependencies:** P0-03, P0-12, P0-24, P0-26a **[2026-09-28]**
 
 **Done when**
 
 - A small seed corpus is indexed; the corpus has a version and a coverage report over the attraction catalog.
 - `search_policies` works.
 - `find_similar_attractions` works for the defined MVP corpus.
-- `check_accessibility` returns a structured result plus provenance, and returns *not eligible* for an attraction with no notice on file.
+- The `check_accessibility` MCP tool delegates to P0-26a and keeps its fail-closed result (*not eligible* when no notice is on file). **[2026-09-28]**
 - Retrieval failure is handled without corrupting transactional guest state.
+- Compose and CI run a pgvector-enabled Postgres image. **[2026-09-28]**
 
 ---
 
@@ -643,7 +704,9 @@ Expose `build_plan`, `check_plan`, `replan`, `score_preferences`, `forecast_wait
 
 Implement the typed LangGraph state of Architecture v2.2 §34, including `execution_state`, `events: list[Event]` **[C23]**, `event_confirmation`, `pending_hard_constraint_confirmation` and `accessibility_ref` (ids only). Approval and confirmation statuses use the same upper-case literals as `Proposal`.
 
-**Dependencies:** P0-05, P0-23 *(no longer P0-24)*
+Open decision (C19): `LiveContext.accessibility_results`, the derived accessibility flags per guest, currently sits in checkpointed state through `live_context`. Either keep only ids in state and load the results per run, or record explicitly why derived results are acceptable in checkpoints. **[2026-09-28]**
+
+**Dependencies:** P0-05, P0-12. The state only needs the contracts and the persistence layer, not the replanner **[2026-09-28]**
 
 **Done when**
 
@@ -652,6 +715,9 @@ Implement the typed LangGraph state of Architecture v2.2 §34, including `execut
 - An unapproved candidate cannot become the active plan.
 - State serialization is stable for persistence.
 - Checkpoint payloads never contain `AccessibilityRequirements` (test).
+- Approval and confirmation statuses use the upper-case `ApprovalStatus` literals (test). **[2026-09-28]**
+- No node except the approval node sets `APPROVED` or makes a plan active (test). **[2026-09-28]**
+- The graph wires exactly one process-wide `SessionMemory` into every `PostgresSessionStore` (P0-12). **[2026-09-28]**
 
 ---
 
@@ -673,6 +739,7 @@ Convert natural language into structured guest and planning information. Separat
 - A newly extracted hard constraint cannot reach the checker without confirmation (test).
 - Hard/soft classification accuracy is measured over a labeled fixture set.
 - Schema-validation failure is recoverable.
+- Accessibility statements capture consent and `retention_policy` (default `session_only`); persisting without consent is refused (`SessionStore` raises `ConsentRequiredError`) (test). **[2026-09-28]**
 
 ---
 
@@ -688,7 +755,9 @@ Implement the end-to-end LangGraph flow:
 
 `LOAD CONTEXT` in P0 is the **deterministic loader** (`use_cases/load_context`) with the coverage check; the agentic loader (P1-22) slots in front of it later. Graph nodes call use-cases in-process; the loader's data/knowledge port can be bound to the MCP client once P0-24 exists (configuration, not code) **[C23]**.
 
-**Dependencies:** P0-18 through P0-23, P0-28, P0-29
+A collected snapshot's coverage is park-wide and deliberately leaves `accessibility_checks_complete` false, because the collector knows no party; `use_cases/load_context` completes it per party with `check_accessibility` (P0-26a). When live data is unavailable, `LOAD CONTEXT` falls back to the latest valid snapshot (P0-11, §43). **[2026-09-28]**
+
+**Dependencies:** P0-11, P0-16, P0-18 through P0-23, P0-26a, P0-28, P0-29 **[2026-09-28]**
 
 **Done when**
 
@@ -728,6 +797,8 @@ Generate explanations using validated plan data, provenance, plan diff and relev
 
 Implement LangGraph interrupt/resume and the three decision paths.
 
+Edit does not activate a plan directly: the edited plan becomes a new candidate, goes through the checker and is proposed again as a new PENDING proposal; an `EDITED` proposal never activates a plan (§23, P0-12). **[2026-09-28]**
+
 **Dependencies:** P0-28, P0-30, P0-31
 
 **Done when**
@@ -736,6 +807,8 @@ Implement LangGraph interrupt/resume and the three decision paths.
 - Edit re-checks the edited plan before activation.
 - Reject stores the rejection reason.
 - No direct LLM path can activate or mutate the production plan.
+- Activation happens only through `PlanRepository.activate`, which atomically requires an `APPROVED` proposal (test). **[2026-09-28]**
+- Every decision writes a `BehaviorEntry` (§23: "behavior log: ACCEPTED") (test). **[2026-09-28]**
 
 ---
 
@@ -749,7 +822,9 @@ Implement LangGraph interrupt/resume and the three decision paths.
 
 Create snapshot-to-event detection for attraction down, **attraction available** **[C23]**, meaningful wait spike, relevant weather change (`outdoor` attractions), and behind-schedule condition (from `PlanExecutionState`). Implement `EventPolicy` in core with the per-type effect table of Architecture §25: severity and `requires_replan` from `GroupObjective.event_thresholds`; `GUEST_FATIGUE` sets `remaining_walking_cap_minutes`; `PARTY_RELOCATED` is applied to `execution_state` before policy. Idempotency keys cover both `monitor` and `user` sources; a significant event supersedes a pending proposal.
 
-**Dependencies:** P0-11, P0-16, P0-20
+Detection compares consecutive stored snapshots (P0-11). `EventRepository` idempotency and `ProposalRepository.supersede_pending` already exist (P0-12). **[2026-09-28]**
+
+**Dependencies:** P0-11, P0-12, P0-16, P0-20. Pending decisions: `Event` contract fix, per-reading freshness **[2026-09-28]**
 
 **Done when**
 
@@ -760,6 +835,8 @@ Create snapshot-to-event detection for attraction down, **attraction available**
 - `ATTRACTION_AVAILABLE` for a must-do in `unmet_must_do` requires replan; for any other attraction it does not (test) **[C23]**.
 - `PARTY_RELOCATED` alone never sets `requires_replan` (test) **[C23]**.
 - Event generation is deterministic for fixture inputs.
+- A reading older than the freshness window never produces an event, so a months-old `DOWN` status never raises a false alarm (test). **[2026-09-28]**
+- `now` is passed in as a parameter; the component never reads the system clock. **[2026-09-28]**
 
 ---
 
@@ -772,6 +849,8 @@ Create snapshot-to-event detection for attraction down, **attraction available**
 Implement:
 
 `EVENTS → APPLY EXECUTION UPDATES → POLICY → LOAD CONTEXT → RESOLVE GROUP (refresh) → REPLAN → CHECK → DIFF → EXPLAIN → PROPOSE → APPROVAL` **[C23]**
+
+A replan produces a new `plan_id` (see P0-23); superseding a pending proposal uses `ProposalRepository.supersede_pending` (P0-12). **[2026-09-28]**
 
 **Dependencies:** P0-23, P0-28, P0-31, P0-33
 
@@ -803,6 +882,7 @@ Expose minimal endpoints for party/profile setup, conversation/messages, plan st
 - Requests/outputs map to application contracts.
 - No planner business logic lives in route handlers.
 - API tests cover successful and invalid requests.
+- **[v2.3 · decided 2026-09-24]** Exactly one `SessionMemory` is created per process at startup and passed to every `PostgresSessionStore`; a multi-worker deployment either fails loudly at startup or uses sticky sessions / a shared non-table store, so `session_only` accessibility records are never silently lost between workers (test).
 
 ---
 
@@ -966,7 +1046,7 @@ Build historical wait profiles from collected snapshots, keyed by attraction, da
 
 Create a reproducible ingestion pipeline for policies, attraction descriptions, accessibility notices and FAQs into the `KnowledgeStore`. Notice coverage over the catalog is reported at ingestion.
 
-**Dependencies:** P0-26
+**Dependencies:** P0-26a **[2026-09-28]**
 
 **Done when**
 
@@ -1213,7 +1293,7 @@ Show the source/version supporting a recommendation, the key rules/preferences i
 
 Provide clear UI behavior when safety/accessibility data is unavailable: exclude the attraction and explain why it cannot be validated.
 
-**Dependencies:** P0-15, P0-26, P0-36
+**Dependencies:** P0-15, P0-26a, P0-36 **[2026-09-28]**
 
 **Done when**
 
@@ -1378,7 +1458,7 @@ P0-05..06  Domain contracts + enums
    ↓
 P0-07..13  Park State + PostgreSQL + ParkGraph
    ↓
-P0-14..17  Guest Intelligence
+P0-14..15, P0-26a, P0-16..17  Guest Intelligence (P0-26a: accessibility checks)   [2026-09-28]
    ↓
 P0-18..23  Deterministic Planner (11 rules, repair moves)
    ↓
@@ -1388,7 +1468,7 @@ P0-33..34  Monitor + EventPolicy + replanning
    ↓
 P0-35..36  API + UI                                   ← MVP gate (§19)
    ↓
-P0-24..27  MCP (published capability boundary over the same use-cases)
+P0-24..27  MCP (published capability boundary over the same use-cases; P0-26 = semantic search + MCP tools)
    ↓
 P1-01..11  Behavior + simulator + synthetic personas
    ↓
@@ -1466,7 +1546,7 @@ Preference update (stated_value untouched)
 | P2 — Stretch (conditional) | 52 h | **52 h** | — |
 | **Total** | 420 h | **449 h** | +29 h |
 
-Critical path to the MVP gate: **~225 h** (P0 minus MCP), versus ~245 h in v2.2, because P0-24..27 no longer sit in front of the graph.
+Critical path to the MVP gate: **~229 h** (P0 minus MCP; includes P0-26a, 4 h, split from P0-26 on 2026-09-28), versus ~245 h in v2.2, because P0-24..27 no longer sit in front of the graph.
 
 These estimates assume an engineer already comfortable with Python and LangGraph and using code-assistants as a normal development tool. They are planning estimates, not guarantees; external API behavior and integration discoveries can still move individual tasks.
 
